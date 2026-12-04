@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { ExternalLink, LogOut } from 'lucide-react';
+import { ExternalLink, LogOut, LifeBuoy } from 'lucide-react';
 import { featureAccessService, FEATURE_ACCESS_EVENT } from '../utils/featureAccessService';
 
-export default function Sidebar({ activeTab, setActiveTab, currentUser, onLogout }) {
+export default function Sidebar({ activeTab, setActiveTab, currentUser, onLogout, onOpenRaiseTicket, unreadTicketCount = 0 }) {
   const isListingActive = activeTab === 'listing' || activeTab === 'dashboard' || activeTab === 'new' || activeTab === 'detail' || activeTab.startsWith('detail');
   const isLeadsActive = activeTab === 'leads' || activeTab === 'sources';
 
@@ -217,6 +217,25 @@ export default function Sidebar({ activeTab, setActiveTab, currentUser, onLogout
                 <span>My Activity</span>
               </button>
             )}
+
+            {/* 12. Support Tickets */}
+            {can('tickets') && (
+              <button 
+                onClick={() => setActiveTab('tickets')} 
+                className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-[13px] font-medium tracking-wide transition-all text-left ${
+                  activeTab === 'tickets' 
+                    ? 'bg-[#183153]/85 text-[#e2e0cc] border border-[#b7a990]/40 shadow-lg backdrop-blur-md' 
+                    : 'text-[#94a3b8] hover:text-white hover:bg-white/[0.08]'
+                }`}
+              >
+                <span>Support Tickets</span>
+                {unreadTicketCount > 0 && (
+                  <span className="ml-2 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full text-[10px] font-bold bg-[#b7a990] text-[#06111e] tabular-nums shadow-sm">
+                    {unreadTicketCount > 99 ? '99+' : unreadTicketCount}
+                  </span>
+                )}
+              </button>
+            )}
           </div>
         )}
 
@@ -257,6 +276,21 @@ export default function Sidebar({ activeTab, setActiveTab, currentUser, onLogout
           </div>
         )}
       </nav>
+
+      {/* Quick Raise a Ticket Button */}
+      {currentUser && onOpenRaiseTicket && (
+        <div className="pt-2 pb-2 shrink-0 px-0.5">
+          <button
+            type="button"
+            onClick={onOpenRaiseTicket}
+            title="Report a bug, data issue, or suggestion from this page"
+            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium tracking-wide bg-white/[0.03] hover:bg-white/[0.08] text-[#e2e0cc] border border-white/10 hover:border-[#b7a990]/40 transition-all cursor-pointer"
+          >
+            <LifeBuoy className="w-4 h-4 text-[#b7a990] shrink-0" />
+            <span className="truncate">Raise a Ticket</span>
+          </button>
+        </div>
+      )}
 
       {/* User Session & Logout Footer */}
       {currentUser && (

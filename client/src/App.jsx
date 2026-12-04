@@ -7,6 +7,8 @@ import OverviewDashboard from './components/OverviewDashboard';
 import Login from './components/Login';
 import { authService, IMPERSONATION_EVENT, REVOCATION_NOTICE_KEY } from './utils/authService';
 import { featureAccessService, FEATURE_ACCESS_EVENT } from './utils/featureAccessService';
+import RaiseTicketModal from './components/RaiseTicketModal';
+import { ticketService, TICKETS_UPDATED_EVENT } from './utils/ticketService';
 
 // Lazy-loaded routes for sub-400kB initial bundle and instant page startup
 const Dashboard = lazy(() => import('./components/Dashboard'));
@@ -23,6 +25,7 @@ const VoiceAgent = lazy(() => import('./components/VoiceAgent'));
 const AIAgent = lazy(() => import('./components/AIAgent'));
 const AccountSettings = lazy(() => import('./components/AccountSettings'));
 const RolesManagement = lazy(() => import('./components/RolesManagement'));
+const SupportTickets = lazy(() => import('./components/SupportTickets'));
 
 function TabLoadingSkeleton() {
   return (
@@ -50,6 +53,7 @@ export const ROUTE_MAP = {
   sources: '/datalibrary',
   roles: '/roles',
   settings: '/settings',
+  tickets: '/tickets',
   workflows: '/workflows',
   new: '/new-listing',
   detail: '/listing-detail'
@@ -102,6 +106,7 @@ export function getRouteInfo() {
   if (target === 'listing') return { tab: 'listing', id: listingId, query: queryObj };
   if (target === 'roles' || target === 'role') return { tab: 'roles', id: listingId, query: queryObj };
   if (target === 'settings') return { tab: 'settings', id: listingId, query: queryObj };
+  if (target === 'tickets' || target === 'support' || target === 'support-tickets') return { tab: 'tickets', id: listingId, query: queryObj };
   if (target === 'workflows' || target === 'workflow') return { tab: 'workflows', id: listingId, query: queryObj };
   if (target === 'new-listing' || target === 'new') return { tab: 'new', id: listingId, query: queryObj };
   if (target === 'listing-detail' || target === 'detail') return { tab: 'detail', id: listingId, query: queryObj };
@@ -164,6 +169,47 @@ export default function App() {
     }
   });
   const [isOmniSearchModalOpen, setIsOmniSearchModalOpen] = useState(false);
+  const [isRaiseTicketOpen, setIsRaiseTicketOpen] = useState(false);
+  const [selectedTicketId, setSelectedTicketId] = useState(null);
+  const [unreadTicketCount, setUnreadTicketCount] = useState(0);
+
+  // Sync unread support ticket count for sidebar badge
+  useEffect(() => {
+    if (!currentUser) {
+      setUnreadTicketCount(0);
+      return;
+    }
+    let cancelled = false;
+    const refreshUnreadTickets = async () => {
+      try {
+        const count = await ticketService.getUnreadTicketCount(currentUser);
+        if (!cancelled) setUnreadTicketCount(count);
+      } catch (err) {
+        // Ignore transient badge fetch errors
+      }
+    };
+    refreshUnreadTickets();
+    const interval = setInterval(refreshUnreadTickets, 30000);
+    window.addEventListener(TICKETS_UPDATED_EVENT, refreshUnreadTickets);
+    window.addEventListener('focus', refreshUnreadTickets);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+      window.removeEventListener(TICKETS_UPDATED_EVENT, refreshUnreadTickets);
+      window.removeEventListener('focus', refreshUnreadTickets);
+    };
+  }, [currentUser]);
+
+  const handleNavigateFromTicket = (pageUrl, pageTab) => {
+    try {
+      const qsIndex = typeof pageUrl === 'string' ? pageUrl.indexOf('?') : -1;
+      const qs = qsIndex >= 0 ? pageUrl.slice(qsIndex) : '';
+      const targetTab = pageTab || 'overview';
+      setActiveTab(`${targetTab}${qs}`);
+    } catch {
+      setActiveTab(pageTab || 'overview');
+    }
+  };
 
   const handleLogout = () => {
     authService.logout();
@@ -381,6 +427,8 @@ export default function App() {
           setActiveTab={setActiveTab} 
           currentUser={currentUser}
           onLogout={handleLogout}
+          onOpenRaiseTicket={() => setIsRaiseTicketOpen(true)}
+          unreadTicketCount={unreadTicketCount}
         />
 
         {/* Main Content Area */}
@@ -476,6 +524,16 @@ export default function App() {
                   onUpdateUser={(updated) => setCurrentUser(prev => ({ ...prev, ...updated }))}
                 />
               )}
+              {activeTab === 'tickets' && isAllowed('tickets') && (
+                <SupportTickets
+                  currentUser={currentUser}
+                  onOpenRaiseModal={() => setIsRaiseTicketOpen(true)}
+                  onNavigateUrl={handleNavigateFromTicket}
+                  initialTicketId={selectedTicketId}
+                  onConsumeInitialTicket={() => setSelectedTicketId(null)}
+                  unreadTicketCount={unreadTicketCount}
+                />
+              )}
             </Suspense>
           </TabErrorBoundary>
         </main>
@@ -504,6 +562,19 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {/* Global Raise a Ticket Modal */}
+      <RaiseTicketModal
+        isOpen={isRaiseTicketOpen}
+        onClose={() => setIsRaiseTicketOpen(false)}
+        currentUser={currentUser}
+        activeTab={activeTab}
+        onViewTicket={(createdTicket) => {
+          setIsRaiseTicketOpen(false);
+          setSelectedTicketId(createdTicket?.id || createdTicket || null);
+          setActiveTab('tickets');
+        }}
+      />
     </div>
   );
 }

@@ -5,7 +5,7 @@ import {
   Users, Building2, Search, ExternalLink, GitBranch, Sparkles, Home, PhoneCall, 
   Bot, Clock, Settings, RotateCcw, Save, CheckCircle2, CheckSquare, Square,
   Download, LogOut, Radio, AlertTriangle, RefreshCw,
-  FileSpreadsheet
+  FileSpreadsheet, LifeBuoy
 } from 'lucide-react';
 import { authService } from '../utils/authService';
 import { 
@@ -60,6 +60,7 @@ function FeatureIcon({ name, className = "w-4 h-4" }) {
     case 'PhoneCall': return <PhoneCall className={className} />;
     case 'Bot': return <Bot className={className} />;
     case 'Clock': return <Clock className={className} />;
+    case 'LifeBuoy': return <LifeBuoy className={className} />;
     case 'ShieldAlert': return <ShieldAlert className={className} />;
     case 'Settings': return <Settings className={className} />;
     default: return <Sparkles className={className} />;

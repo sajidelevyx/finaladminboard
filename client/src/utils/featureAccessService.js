@@ -110,6 +110,13 @@ export const FEATURE_SECTIONS = [
         description: 'Agent audit log, listing status history, and system changes.',
         iconName: 'Clock',
         tab: 'activity'
+      },
+      {
+        key: 'tickets',
+        label: 'Support Tickets',
+        description: 'Raise bugs/suggestions with screenshots and manage ticket replies.',
+        iconName: 'LifeBuoy',
+        tab: 'tickets'
       }
     ]
   },
@@ -153,6 +160,7 @@ export const DEFAULT_FEATURE_ACCESS = {
     voice: true,
     agent: true,
     activity: true,
+    tickets: true,
     roles: true,
     settings: true
   },
@@ -168,6 +176,7 @@ export const DEFAULT_FEATURE_ACCESS = {
     voice: false,
     agent: true,
     activity: true,
+    tickets: true,
     roles: false,
     settings: true
   }
@@ -206,6 +215,7 @@ export const FEATURE_PRESETS = {
       voice: false,
       agent: false,
       activity: false,
+      tickets: true,
       roles: false,
       settings: true
     }
@@ -225,6 +235,7 @@ export const FEATURE_PRESETS = {
       voice: false,
       agent: true,
       activity: true,
+      tickets: true,
       roles: false,
       settings: true
     }
@@ -244,6 +255,7 @@ export const FEATURE_PRESETS = {
       voice: true,
       agent: true,
       activity: true,
+      tickets: true,
       roles: true,
       settings: true
     }
@@ -395,6 +407,9 @@ export const featureAccessService = {
     }
     if (raw === 'role') {
       return this.isFeatureAllowed(role, 'roles');
+    }
+    if (raw === 'support' || raw === 'support-tickets' || raw === 'ticket') {
+      return this.isFeatureAllowed(role, 'tickets');
     }
 
     return this.isFeatureAllowed(role, raw);

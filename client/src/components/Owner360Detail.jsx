@@ -3,9 +3,15 @@ import {
   ArrowLeft, Building2, User, Users, UserCheck, FileText, Sparkles, 
   Phone, Mail, MapPin, CheckCircle2, AlertCircle, AlertTriangle,
   Copy, ExternalLink, ShieldCheck, ChevronDown, ChevronLeft, ChevronRight, Loader2, Send, MessageSquare, 
-  HelpCircle, Bot, Share2, Layers, Tag, Check, Filter
+  HelpCircle, Bot, Share2, Layers, Tag, Check, Filter, TrendingUp, Clock, ShieldAlert
 } from 'lucide-react';
 import axios from 'axios';
+import {
+  fetchOwnerTransactionalIntelligence,
+  computePortfolioSummary,
+  formatInvestorLocalTime,
+  formatPhoneValidityLabel
+} from '../utils/transactionalIntelligence';
 
 // ─── HELPER: PHONE SANITIZER & E.164 FORMATTER ─────────────────────────────
 function formatCleanPhone(raw) {
@@ -300,6 +306,9 @@ export default function Owner360Detail({ owner, onBack, onSelectBuilding, onPush
   const [showFollowupModal, setShowFollowupModal] = useState(false);
   const [showAuditModal, setShowAuditModal] = useState(false);
   const [copiedField, setCopiedField] = useState(null);
+  const [marketIntel, setMarketIntel] = useState({ buildingBenchmarks: {}, areaBenchmarks: {}, deedDetails: {} });
+  const [loadingIntel, setLoadingIntel] = useState(false);
+  const [selectedCompBuilding, setSelectedCompBuilding] = useState(null);
   const itemsPerPage = 50;
 
   // Resolve total units and total pages
@@ -313,11 +322,30 @@ export default function Owner360Detail({ owner, onBack, onSelectBuilding, onPush
     try {
       const apikey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFneGd0YXZrb3Zxa2xpamZwbmZsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzgwNjA1MzksImV4cCI6MjA5MzYzNjUzOX0.hbxMBy0qm8Q3WVQTE8218JhtGtdNm7a9rYCUisTRb08';
       const offset = (page - 1) * itemsPerPage;
-      const fields = 'owner_id,lead_id,full_name,building_name,master_area,unit_number,verified_size_sqft,verified_purchase_price,verified_purchase_date,verified_property_type,reported_property_type,property_category,vendor_source_file,phone_normalized,phone_raw,emirates_id';
-      const url = `https://qgxgtavkovqklijfpnfl.supabase.co/rest/v1/owners_data?${f}&select=${fields}&limit=${itemsPerPage}&offset=${offset}`;
+      const fields = 'verified_record_id,source_owner_id,canonical_owner_id,full_name_clean,entity_type,phone_normalized,phone_country_code,contact_timezone,phone_validity,is_dnc_suppressed,nationality_clean,emirates_id_clean,master_area_clean,building_name_clean,unit_number_clean,property_category,dld_matched,dld_deed_number,verified_purchase_price,verified_purchase_date,holding_duration_years,is_current_owner,verified_size_sqft,verified_bedrooms,merge_anchor,original_snapshot';
+      const url = `https://qgxgtavkovqklijfpnfl.supabase.co/rest/v1/verified_owners_data_v1?${f}&select=${fields}&order=verified_purchase_price.desc.nullslast&limit=${itemsPerPage}&offset=${offset}`;
       const res = await axios.get(url, { headers: { apikey, Authorization: `Bearer ${apikey}` } });
       if (Array.isArray(res.data)) {
-        setRelatedProperties(res.data);
+        const normalized = res.data.map(r => {
+          const snap = r.original_snapshot || {};
+          return {
+            ...r,
+            owner_id: r.source_owner_id,
+            lead_id: snap.lead_id || r.source_owner_id,
+            full_name: r.full_name_clean,
+            building_name: r.building_name_clean,
+            master_area: r.master_area_clean,
+            unit_number: r.unit_number_clean,
+            verified_property_type: r.property_category,
+            reported_property_type: snap.reported_property_type || r.property_category,
+            vendor_source_file: snap.vendor_source_file || null,
+            phone_raw: snap.phone_raw || null,
+            emirates_id: r.emirates_id_clean,
+            nationality: r.nationality_clean,
+            email: snap.email || null
+          };
+        });
+        setRelatedProperties(normalized);
       }
     } catch (e) {
       console.error('Failed to load properties for page:', e);
@@ -330,26 +358,23 @@ export default function Owner360Detail({ owner, onBack, onSelectBuilding, onPush
   useEffect(() => {
     if (!owner) return;
     let filter = null;
-    if (owner.match_criteria === 'EMIRATES_ID' && owner.emirates_id) {
-      filter = `emirates_id=eq.${encodeURIComponent(owner.emirates_id)}`;
+    if (owner.canonical_owner_id && !owner.canonical_owner_id.startsWith('DEED-')) {
+      filter = `canonical_owner_id=eq.${encodeURIComponent(owner.canonical_owner_id)}`;
+    } else if (owner.match_criteria === 'EMIRATES_ID' && owner.emirates_id) {
+      filter = `emirates_id_clean=eq.${encodeURIComponent(owner.emirates_id)}`;
     } else if ((owner.phone_normalized || owner.phone) && owner.phone !== 'N/A' && owner.phone_normalized !== 'N/A' && String(owner.phone_normalized || owner.phone).replace(/\D/g, '').length >= 5) {
       const rawP = String(owner.phone_normalized || owner.phone).trim();
       const cleanP = rawP.startsWith('+') ? rawP : (rawP.startsWith('00') ? '+' + rawP.slice(2) : '+' + rawP.replace(/\D/g, ''));
       const matchName = (owner.raw_full_name || owner.name || '').replace(/\s*\([^)]*\)/g, '').trim();
       if (matchName) {
-        filter = `phone_normalized=eq.${encodeURIComponent(cleanP)}&full_name=ilike.${encodeURIComponent(matchName)}*`;
+        filter = `phone_normalized=eq.${encodeURIComponent(cleanP)}&full_name_clean=ilike.${encodeURIComponent(matchName)}*`;
       } else {
         filter = `phone_normalized=eq.${encodeURIComponent(cleanP)}`;
       }
-    } else if (owner.match_criteria === 'CORPORATE_ENTITY' || (!owner.phone_normalized && !owner.phone && !owner.emirates_id && (owner.raw_full_name || owner.name)) || (!owner.emirates_id && (owner.raw_full_name || owner.name))) {
-      const matchName = (owner.raw_full_name || owner.name || '').replace(/\s*\([^)]*\)/g, '').trim();
-      filter = `full_name=ilike.${encodeURIComponent(matchName)}*`;
-    } else if (owner.canonical_owner_id && !owner.canonical_owner_id.startsWith('DEED-')) {
-      filter = `canonical_owner_id=eq.${encodeURIComponent(owner.canonical_owner_id)}`;
     } else if (owner.sample_owner_id) {
-      filter = `owner_id=eq.${encodeURIComponent(owner.sample_owner_id)}`;
-    } else if (owner.id && owner.id !== 'UnknownID' && !owner.id.startsWith('MOB-') && !owner.id.startsWith('EID-')) {
-      filter = `owner_id=eq.${encodeURIComponent(owner.id)}`;
+      filter = `source_owner_id=eq.${encodeURIComponent(owner.sample_owner_id)}`;
+    } else if (owner.id && owner.id !== 'UnknownID' && !owner.id.startsWith('MOB-') && !owner.id.startsWith('EID-') && !owner.id.startsWith('VCO-')) {
+      filter = `source_owner_id=eq.${encodeURIComponent(owner.id)}`;
     }
 
     setCurrentFilter(filter);
@@ -390,6 +415,89 @@ export default function Owner360Detail({ owner, onBack, onSelectBuilding, onPush
 
   const cleanedProperties = processedData.cleanedProperties;
 
+  // Fetch transactional benchmarks & 1:1 DLD deed details for loaded properties
+  const intelFetchKey = useMemo(
+    () => cleanedProperties.map((p) => `${p.cleanBuilding || ''}|${p.cleanArea || ''}|${p.dld_deed_number || ''}`).join(';'),
+    [cleanedProperties]
+  );
+
+  useEffect(() => {
+    let active = true;
+    if (!cleanedProperties || cleanedProperties.length === 0) {
+      setMarketIntel({ buildingBenchmarks: {}, areaBenchmarks: {}, deedDetails: {} });
+      return undefined;
+    }
+    setLoadingIntel(true);
+    fetchOwnerTransactionalIntelligence(cleanedProperties)
+      .then((res) => {
+        if (active) setMarketIntel(res);
+      })
+      .catch(() => {
+        if (active) setMarketIntel({ buildingBenchmarks: {}, areaBenchmarks: {}, deedDetails: {} });
+      })
+      .finally(() => {
+        if (active) setLoadingIntel(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [intelFetchKey]);
+
+  const portfolioIntel = useMemo(
+    () => computePortfolioSummary(cleanedProperties, marketIntel),
+    [cleanedProperties, marketIntel]
+  );
+
+  const enrichedProperties = portfolioIntel.enrichedProperties;
+
+  // Unique buildings with available market benchmarks for the comparables panel
+  const compBuildings = useMemo(() => {
+    const map = new Map();
+    enrichedProperties.forEach((prop) => {
+      const bm = prop.marketMetrics?.primaryBenchmark;
+      if (!bm) return;
+      const bKey = prop.cleanBuilding || bm.display_name || 'Primary Asset';
+      if (!map.has(bKey)) {
+        map.set(bKey, {
+          key: bKey,
+          label: bKey,
+          benchmark: bm,
+          metrics: prop.marketMetrics
+        });
+      }
+    });
+    return Array.from(map.values());
+  }, [enrichedProperties]);
+
+  useEffect(() => {
+    if (compBuildings.length === 0) {
+      setSelectedCompBuilding(null);
+    } else if (!selectedCompBuilding || !compBuildings.some((b) => b.key === selectedCompBuilding)) {
+      setSelectedCompBuilding(compBuildings[0].key);
+    }
+  }, [compBuildings, selectedCompBuilding]);
+
+  const activeCompEntry = useMemo(
+    () => compBuildings.find((b) => b.key === selectedCompBuilding) || compBuildings[0] || null,
+    [compBuildings, selectedCompBuilding]
+  );
+
+  // Telecom & DNC intelligence derived strictly from verified unit records
+  const isDncSuppressed = useMemo(
+    () => relatedProperties.some((r) => r.is_dnc_suppressed === true),
+    [relatedProperties]
+  );
+  const phoneValidity = useMemo(
+    () => relatedProperties.find((r) => r.phone_validity)?.phone_validity || null,
+    [relatedProperties]
+  );
+  const ownerTimezone = useMemo(
+    () => relatedProperties.find((r) => r.contact_timezone)?.contact_timezone || owner.contact_timezone || 'Asia/Dubai',
+    [relatedProperties, owner.contact_timezone]
+  );
+  const investorLocalTime = formatInvestorLocalTime(ownerTimezone);
+  const phoneValidityLabel = formatPhoneValidityLabel(phoneValidity, ownerTimezone);
+
   // Resolved clean phone (rescues phone if raw was unlisted)
   const rescuedPhone = processedData.rescuedContactPhone;
   const rawOwnerPhoneClean = formatCleanPhone(owner.phone);
@@ -404,7 +512,7 @@ export default function Owner360Detail({ owner, onBack, onSelectBuilding, onPush
     ? totalKnownUnits 
     : (processedData.cleanedCount > 0 ? processedData.cleanedCount : 1);
 
-  const assignedAgent = globalAgentName || 'Mayank';
+  const assignedAgent = owner.assigned_agent || globalAgentName || 'Mayank';
 
   const primaryPropertyName = (() => {
     if (cleanedProperties.length > 0) {
@@ -431,18 +539,41 @@ export default function Owner360Detail({ owner, onBack, onSelectBuilding, onPush
     return `AED ${num.toLocaleString()}`;
   };
 
-  // True Verified Portfolio Valuation
+  const formatShortAed = (val) => {
+    if (!val || val <= 0) return null;
+    const num = Number(val);
+    if (isNaN(num)) return null;
+    if (num >= 1000000000) return `AED ${(num / 1000000000).toFixed(1)}B`;
+    if (num >= 1000000) return `AED ${(num / 1000000).toFixed(1)}M`;
+    return `AED ${Math.round(num).toLocaleString()}`;
+  };
+
+  // True Verified Portfolio Valuation (Recorded Purchase Basis)
   const trueValuation = processedData.truePortfolioSum > 0 
     ? processedData.truePortfolioSum 
     : (owner.total_portfolio_valuation || owner.verified_purchase_price || 0);
 
-  const formattedPortfolio = trueValuation > 0 
-    ? (trueValuation >= 1000000000
-        ? `AED ${(trueValuation / 1000000000).toFixed(1)}B`
-        : trueValuation >= 1000000 
-          ? `AED ${(trueValuation / 1000000).toFixed(1)}M`
-          : `AED ${trueValuation.toLocaleString()}`)
-    : (owner.portfolioValue || 'Standard');
+  const formattedPortfolio = formatShortAed(trueValuation) || (owner.portfolioValue || 'Standard');
+  const formattedEstMarket = formatShortAed(portfolioIntel.estMarketValueSum);
+  const primaryComps = enrichedProperties[0]?.marketMetrics || null;
+  const matchedDeedRows = useMemo(
+    () => enrichedProperties.filter((p) => p.dld_deed_number),
+    [enrichedProperties]
+  );
+
+  // Build tailored factual WhatsApp outreach copy using only verified database numbers
+  const followUpDraftText = useMemo(() => {
+    const firstBldg = enrichedProperties[0]?.cleanBuilding || primaryPropertyName;
+    const holdPart = portfolioIntel.earliestPurchaseDate
+      ? ` acquired in ${portfolioIntel.earliestPurchaseDate.slice(0, 4)}`
+      : '';
+    const compBm = primaryComps;
+    const compPart =
+      compBm?.compSalePsf && compBm.salesCount >= 3
+        ? ` Recent DLD records in ${compBm.salesScope === 'Area' ? (owner.area || 'the area') : firstBldg} show a median of AED ${compBm.compSalePsf.toLocaleString()}/sq.ft across ${compBm.salesCount.toLocaleString()} transactions${compBm.yoyChangePct !== null ? ` (${compBm.yoyChangePct > 0 ? '+' : ''}${compBm.yoyChangePct}% YoY)` : ''}.`
+        : " We've noticed active buyer demand in the development this quarter and have qualified buyers looking for units.";
+    return `Hi ${owner.name}, this is ${assignedAgent} from A Squared Real Estate. I'm reaching out regarding your ${firstBldg} property${holdPart}.${compPart} Would you be open to a quick valuation review this week?`;
+  }, [owner.name, owner.area, assignedAgent, primaryPropertyName, enrichedProperties, portfolioIntel.earliestPurchaseDate, primaryComps]);
 
   return (
     <div className="flex-1 flex flex-col h-full overflow-y-auto custom-scrollbar pr-1 -mr-1 text-slate-100">
@@ -484,6 +615,34 @@ export default function Owner360Detail({ owner, onBack, onSelectBuilding, onPush
             <span className="text-[10px] font-sans tabular-nums text-[#e2e0cc] bg-[#183153] border border-[#b7a990]/30 px-2 py-0.5 rounded-md">
               {propertiesCount} Unique {propertiesCount > 1 ? 'Assets' : 'Asset'}
             </span>
+            {owner.entity_type && owner.entity_type !== 'INDIVIDUAL' && (
+              <span className="text-[10px] font-sans uppercase tracking-wider text-slate-300 bg-white/[0.06] border border-white/10 px-2 py-0.5 rounded-md">
+                {owner.entity_type}
+              </span>
+            )}
+            {portfolioIntel.dldMatchedCount > 0 && (
+              <span className="inline-flex items-center gap-1 text-[10px] font-sans font-semibold text-emerald-300 bg-emerald-500/10 border border-emerald-500/25 px-2 py-0.5 rounded-md">
+                <ShieldCheck className="w-3 h-3" />
+                DLD Verified
+              </span>
+            )}
+            {isDncSuppressed && (
+              <span className="inline-flex items-center gap-1 text-[10px] font-sans font-bold uppercase tracking-wider text-rose-300 bg-rose-500/15 border border-rose-500/35 px-2 py-0.5 rounded-md">
+                <ShieldAlert className="w-3 h-3" />
+                DNC Suppressed
+              </span>
+            )}
+            {!isDncSuppressed && phoneValidity === 'SHARED_BUSINESS_LINE' && (
+              <span className="text-[10px] font-sans font-medium text-amber-300 bg-amber-500/10 border border-amber-500/25 px-2 py-0.5 rounded-md">
+                Brokerage Switchboard
+              </span>
+            )}
+            {investorLocalTime && ownerTimezone !== 'Asia/Dubai' && (
+              <span className="inline-flex items-center gap-1 text-[10px] font-sans tabular-nums text-blue-300 bg-blue-500/10 border border-blue-500/25 px-2 py-0.5 rounded-md">
+                <Clock className="w-3 h-3" />
+                Local: {investorLocalTime}
+              </span>
+            )}
           </div>
 
           <h1 className="text-2xl sm:text-3xl font-editorial font-bold text-white tracking-tight leading-snug break-words">
@@ -505,7 +664,7 @@ export default function Owner360Detail({ owner, onBack, onSelectBuilding, onPush
       {/* ─── 4 Metric Cards ─────────────────────────────── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6 shrink-0">
         
-        {/* Card 1: Property Owned */}
+        {/* Card 1: Property Owned + Building Liquidity Benchmark */}
         <div className="ds-card ds-card-interactive p-5 flex flex-col justify-between h-full min-h-[105px]">
           <div className="flex items-center justify-between text-xs text-slate-400 font-medium mb-2">
             <span>Primary Asset</span>
@@ -525,28 +684,34 @@ export default function Owner360Detail({ owner, onBack, onSelectBuilding, onPush
               <span className="truncate">{primaryPropertyName}</span>
               <ExternalLink className="w-3.5 h-3.5 text-white/30 group-hover/primary:text-blue-400 transition-colors shrink-0 ml-1" />
             </div>
-            <div className="h-[18px] text-[11px] text-slate-500 mt-1 flex items-center justify-between">
-              <span className="text-emerald-400/90 font-medium">{propertiesCount} verified {propertiesCount > 1 ? 'assets' : 'asset'}</span>
-              <span className="text-blue-400/80">{owner.area || 'Dubai'}</span>
+            <div className="h-[18px] text-[11px] text-slate-500 mt-1 flex items-center justify-between gap-2">
+              <span className="text-emerald-400/90 font-medium shrink-0">{propertiesCount} verified {propertiesCount > 1 ? 'assets' : 'asset'}</span>
+              <span className="text-blue-400/80 truncate font-sans tabular-nums">
+                {primaryComps?.compSalePsf
+                  ? `AED ${primaryComps.compSalePsf.toLocaleString()}/sqft (${primaryComps.salesScope})`
+                  : (owner.area || 'Dubai')}
+              </span>
             </div>
           </div>
         </div>
 
-        {/* Card 2: Phone Number */}
+        {/* Card 2: Phone Number & Telecom Classification */}
         <div className="ds-card ds-card-interactive p-5 flex flex-col justify-between h-full min-h-[105px]">
           <div className="flex items-center justify-between text-xs text-slate-400 font-medium mb-2">
             <span>Direct Phone</span>
-            <Phone className="w-4 h-4 text-emerald-400" />
+            <Phone className={`w-4 h-4 ${isDncSuppressed ? 'text-rose-400' : 'text-emerald-400'}`} />
           </div>
           <div>
             <div className="flex items-center justify-between">
               <span 
-                className={`text-lg font-bold font-sans tabular-nums tracking-tight truncate ${isAvailablePhone ? 'text-emerald-400' : 'text-amber-400'}`}
+                className={`text-lg font-bold font-sans tabular-nums tracking-tight truncate ${
+                  isDncSuppressed ? 'text-rose-400' : isAvailablePhone ? 'text-emerald-400' : 'text-amber-400'
+                }`}
                 title={phoneNumber}
               >
                 {phoneNumber}
               </span>
-              {isAvailablePhone && (
+              {isAvailablePhone && !isDncSuppressed && (
                 <button
                   onClick={() => copyToClipboard(phoneNumber, 'phone_card')}
                   className="p-1 rounded-md hover:bg-[#102035] text-slate-400 hover:text-white transition-all ml-1 shrink-0 cursor-pointer"
@@ -556,43 +721,69 @@ export default function Owner360Detail({ owner, onBack, onSelectBuilding, onPush
                 </button>
               )}
             </div>
-            <div className="h-[18px] text-[11px] text-slate-500 mt-1 flex items-center justify-between">
-              <span className="text-slate-400 font-medium">{isAvailablePhone ? 'Direct Mobile' : 'Unlisted'}</span>
+            <div className="h-[18px] text-[11px] text-slate-500 mt-1 flex items-center justify-between gap-2">
+              <span className={`font-medium truncate ${isDncSuppressed ? 'text-rose-400' : 'text-slate-400'}`}>
+                {isDncSuppressed ? 'DNC Suppressed' : (phoneValidityLabel || (isAvailablePhone ? 'Direct Mobile' : 'Unlisted'))}
+              </span>
+              {investorLocalTime && ownerTimezone !== 'Asia/Dubai' && (
+                <span className="text-blue-400/80 font-sans tabular-nums shrink-0">{investorLocalTime}</span>
+              )}
             </div>
           </div>
         </div>
 
-        {/* Card 3: True Portfolio Valuation */}
+        {/* Card 3: Portfolio Value & Comp Equity */}
         <div className="ds-card ds-card-interactive p-5 flex flex-col justify-between h-full min-h-[105px]">
           <div className="flex items-center justify-between text-xs text-slate-400 font-medium mb-2">
-            <span>True Portfolio Valuation</span>
-            <Tag className="w-4 h-4 text-emerald-400" />
+            <span>{formattedEstMarket ? 'Est. Portfolio Value' : 'True Portfolio Valuation'}</span>
+            <TrendingUp className="w-4 h-4 text-emerald-400" />
           </div>
           <div>
-            <div className="text-lg font-bold text-white font-sans tabular-nums tracking-tight truncate">
-              {formattedPortfolio}
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-lg font-bold text-white font-sans tabular-nums tracking-tight truncate">
+                {formattedEstMarket || formattedPortfolio}
+              </span>
+              {portfolioIntel.portfolioGainPct !== null && (
+                <span className={`text-xs font-bold font-sans tabular-nums shrink-0 ${
+                  portfolioIntel.portfolioGainPct >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                }`}>
+                  {portfolioIntel.portfolioGainPct >= 0 ? '+' : ''}{portfolioIntel.portfolioGainPct}%
+                </span>
+              )}
             </div>
-            <div className="h-[18px] text-[11px] text-slate-500 mt-1 flex items-center justify-between">
-              <span className="text-slate-400 font-medium">{owner.total_units > 1 ? `${owner.total_units} Properties Combined` : 'Single Asset Valuation'}</span>
+            <div className="h-[18px] text-[11px] text-slate-500 mt-1 flex items-center justify-between gap-2">
+              <span className="text-slate-400 font-medium truncate">
+                {formattedEstMarket
+                  ? (trueValuation > 0 ? `Purchase Basis: ${formattedPortfolio}` : 'Comp-Based Market Est.')
+                  : (owner.total_units > 1 ? `${owner.total_units} Properties Combined` : 'Single Asset Valuation')}
+              </span>
             </div>
           </div>
         </div>
 
-        {/* Card 4: Source File */}
-        <div className="ds-card ds-card-interactive p-5 flex flex-col justify-between h-full min-h-[105px]">
+        {/* Card 4: Holding Tenure & DLD Registry */}
+        <div className="ds-card ds-card-interactive p-5 flex flex-col justify-between h-full min-h-[105px]" title={sourceFileName}>
           <div className="flex items-center justify-between text-xs text-slate-400 font-medium mb-2">
-            <span>Source File</span>
+            <span>{portfolioIntel.maxHoldingYears !== null ? 'Tenure & DLD Registry' : 'Source File'}</span>
             <FileText className="w-4 h-4 text-amber-400" />
           </div>
           <div>
-            <div 
-              className="text-sm font-bold font-sans tabular-nums text-white tracking-tight truncate" 
-              title={sourceFileName}
-            >
-              {sourceFileName}
+            <div className="text-sm sm:text-base font-bold font-sans tabular-nums text-white tracking-tight truncate">
+              {portfolioIntel.maxHoldingYears !== null
+                ? `${portfolioIntel.maxHoldingYears} Yrs Held`
+                : (portfolioIntel.earliestPurchaseDate || sourceFileName)}
             </div>
-            <div className="h-[18px] text-[11px] text-slate-500 mt-1 flex items-center justify-between">
-              <span className="text-slate-400 font-medium truncate">{owner.registration_date ? `Registered ${owner.registration_date}` : 'Verified Registry File'}</span>
+            <div className="h-[18px] text-[11px] text-slate-500 mt-1 flex items-center justify-between gap-2">
+              <span className="text-slate-400 font-medium truncate">
+                {portfolioIntel.dldMatchedCount > 0
+                  ? `${portfolioIntel.dldMatchedCount}/${propertiesCount} DLD Deeds`
+                  : (owner.registration_date ? `Registered ${owner.registration_date}` : 'Verified Registry')}
+              </span>
+              {portfolioIntel.earliestPurchaseDate && (
+                <span className="text-amber-300/80 font-sans tabular-nums shrink-0">
+                  Since {portfolioIntel.earliestPurchaseDate.slice(0, 7)}
+                </span>
+              )}
             </div>
           </div>
         </div>
@@ -631,12 +822,13 @@ export default function Owner360Detail({ owner, onBack, onSelectBuilding, onPush
           
           {/* TAB 1: PORTFOLIO */}
           {activeTab === 'portfolio' && (
+            <>
             <div className="ds-card p-6">
               <div className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#1c2e42]">
                 <div>
                   <h2 className="text-lg font-bold text-white tracking-tight flex items-center gap-2">
                     <span>Registered Properties</span>
-                    {loadingProps && <Loader2 className="w-4 h-4 animate-spin text-blue-400" />}
+                    {(loadingProps || loadingIntel) && <Loader2 className="w-4 h-4 animate-spin text-blue-400" />}
                   </h2>
                   <p className="text-xs text-slate-400 mt-0.5">
                     Showing <strong className="text-white">{((currentPage - 1) * itemsPerPage) + 1}</strong> to <strong className="text-white">{Math.min(currentPage * itemsPerPage, propertiesCount)}</strong> of <strong className="text-white">{propertiesCount.toLocaleString()}</strong> unique verified assets
@@ -675,22 +867,33 @@ export default function Owner360Detail({ owner, onBack, onSelectBuilding, onPush
 
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="border-b border-[#233549] text-slate-400 uppercase font-sans tabular-nums tracking-wider text-[11px]">
+                  <thead className="border-b border-[#233549] text-slate-400 uppercase font-sans tabular-nums tracking-wider text-[10px]">
                     <tr>
-                      <th className="pb-2.5 font-semibold min-w-[200px]">PROPERTY</th>
-                      <th className="pb-2.5 font-semibold whitespace-nowrap px-3">UNIT</th>
-                      <th className="pb-2.5 font-semibold whitespace-nowrap px-3">TYPE</th>
-                      <th className="pb-2.5 font-semibold whitespace-nowrap px-3">SIZE</th>
-                      <th className="pb-2.5 font-semibold whitespace-nowrap px-3">PURCHASE PRICE</th>
-                      <th className="pb-2.5 font-semibold text-right whitespace-nowrap">ACTION</th>
+                      <th className="pb-2.5 font-semibold min-w-[140px]">PROPERTY</th>
+                      <th className="pb-2.5 font-semibold px-2">UNIT &amp; SPEC</th>
+                      <th className="pb-2.5 font-semibold whitespace-nowrap px-2">SIZE</th>
+                      <th className="pb-2.5 font-semibold px-2">PURCHASE BASIS</th>
+                      <th className="pb-2.5 font-semibold px-2">COMP &amp; YIELD</th>
+                      <th className="pb-2.5 font-semibold text-right whitespace-nowrap pl-2">ACTION</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#1b2b3d]/60">
-                    {cleanedProperties.map((prop, idx) => (
+                    {enrichedProperties.map((prop, idx) => {
+                      const m = prop.marketMetrics || {};
+                      const holdStr = prop.holding_duration_years !== null && prop.holding_duration_years !== undefined
+                        ? `${Number(prop.holding_duration_years).toFixed(1)}y`
+                        : null;
+                      const basisMeta = [
+                        m.paidPsf ? `AED ${m.paidPsf.toLocaleString()}/sqft` : null,
+                        prop.verified_purchase_date ? prop.verified_purchase_date.slice(0, 10) : null,
+                        holdStr ? `(${holdStr})` : null
+                      ].filter(Boolean).join(' · ');
+
+                      return (
                       <tr key={idx} className="hover:bg-[#102035] transition-colors">
                         
                         {/* Property & Location */}
-                        <td className="py-2.5 pr-3">
+                        <td className="py-2.5 pr-2">
                           <button
                             type="button"
                             onClick={(e) => {
@@ -702,45 +905,79 @@ export default function Owner360Detail({ owner, onBack, onSelectBuilding, onPush
                                 window.location.hash = `#buildings?tower=${encodeURIComponent(targetBldg)}`;
                               }
                             }}
-                            className="text-left font-semibold text-white hover:text-blue-400 flex items-center gap-1.5 transition-colors group/bldg cursor-pointer"
+                            className="text-left font-semibold text-white hover:text-blue-400 flex items-center gap-1 transition-colors group/bldg cursor-pointer"
                             title={`Explore ${prop.cleanBuilding} in Building 360`}
                           >
-                            <span className="text-xs">{prop.cleanBuilding || 'Primary Asset'}</span>
+                            <span className="text-xs leading-snug">{prop.cleanBuilding || 'Primary Asset'}</span>
                             <ExternalLink className="w-3 h-3 text-white/30 group-hover/bldg:text-blue-400 transition-colors shrink-0" />
                           </button>
-                          <div className="text-[11px] text-slate-400 mt-0.5">
-                            {prop.cleanArea}
+                          <div className="text-[10px] text-slate-400 mt-0.5 flex items-center gap-1 flex-wrap">
+                            <span>{prop.cleanArea}</span>
+                            {prop.dld_deed_number && (
+                              <span className="text-emerald-400/90 font-sans tabular-nums">· Deed #{prop.dld_deed_number}</span>
+                            )}
                           </div>
                         </td>
 
-                        {/* Unit Number */}
-                        <td className="py-2.5 px-3 whitespace-nowrap">
-                          {prop.cleanUnit ? (
-                            <span className="px-2 py-0.5 rounded bg-blue-500/10 text-blue-300 font-sans tabular-nums text-[11px] border border-blue-500/20">
-                              Unit {prop.cleanUnit}
-                            </span>
-                          ) : (
-                            <span className="text-slate-500 font-sans tabular-nums text-xs">—</span>
-                          )}
-                        </td>
-
-                        {/* Property Type */}
-                        <td className="py-2.5 px-3 whitespace-nowrap text-slate-300 text-xs">
-                          {resolveCleanPropertyType(prop)}
+                        {/* Unit Number & Spec */}
+                        <td className="py-2.5 px-2">
+                          <div>
+                            {prop.cleanUnit ? (
+                              <span className="px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-300 font-sans tabular-nums text-[10px] border border-blue-500/20 inline-block max-w-[130px] truncate align-middle" title={prop.cleanUnit}>
+                                Unit {prop.cleanUnit}
+                              </span>
+                            ) : (
+                              <span className="text-slate-500 font-sans tabular-nums text-xs">—</span>
+                            )}
+                          </div>
+                          <div className="text-[10px] text-slate-400 mt-0.5 truncate max-w-[130px]">
+                            {resolveCleanPropertyType(prop)}
+                            {prop.verified_bedrooms !== null && prop.verified_bedrooms !== undefined && (
+                              <span> · {Number(prop.verified_bedrooms) === 0 ? 'Studio' : `${prop.verified_bedrooms} BR`}</span>
+                            )}
+                          </div>
                         </td>
 
                         {/* Size */}
-                        <td className="py-2.5 px-3 whitespace-nowrap text-slate-300 font-sans tabular-nums text-xs">
-                          {prop.verified_size_sqft ? `${Math.round(prop.verified_size_sqft).toLocaleString()} sq.ft` : '—'}
+                        <td className="py-2.5 px-2 whitespace-nowrap text-slate-300 font-sans tabular-nums text-xs">
+                          {prop.verified_size_sqft && !m.isAnomalousBasis
+                            ? `${Math.round(prop.verified_size_sqft).toLocaleString()} sq.ft`
+                            : '—'}
                         </td>
 
-                        {/* Purchase Price / Valuation */}
-                        <td className="py-2.5 px-3 whitespace-nowrap font-medium text-emerald-400 font-sans tabular-nums text-xs">
-                          {formatPrice(prop.verified_purchase_price) || '—'}
+                        {/* Purchase Price & History */}
+                        <td className="py-2.5 px-2 font-sans tabular-nums">
+                          <div className="font-medium text-emerald-400 text-xs whitespace-nowrap">
+                            {formatPrice(prop.verified_purchase_price) || '—'}
+                          </div>
+                          {basisMeta && (
+                            <div className="text-[10px] text-slate-400 mt-0.5">{basisMeta}</div>
+                          )}
+                        </td>
+
+                        {/* Comp-Based Est. Current Value, Equity Gain & Yield */}
+                        <td className="py-2.5 px-2 whitespace-nowrap font-sans tabular-nums">
+                          <div className="font-semibold text-white text-xs">
+                            {formatShortAed(m.estMarketValue) || (m.compSalePsf ? `AED ${m.compSalePsf.toLocaleString()}/sqft` : '—')}
+                          </div>
+                          {(m.equityGainPct !== null || m.impliedYieldPct) && (
+                            <div className="text-[10px] mt-0.5 flex items-center gap-1">
+                              {m.equityGainPct !== null && (
+                                <span className={m.equityGainPct >= 0 ? 'text-emerald-400 font-semibold' : 'text-rose-400 font-semibold'}>
+                                  {m.equityGainPct >= 0 ? '+' : ''}{m.equityGainPct}%
+                                </span>
+                              )}
+                              {m.impliedYieldPct && (
+                                <span className="text-slate-400">
+                                  {m.equityGainPct !== null ? '· ' : ''}{m.impliedYieldPct}% Yield
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </td>
 
                         {/* Action Link to Building 360 */}
-                        <td className="py-2.5 text-right whitespace-nowrap">
+                        <td className="py-2.5 pl-2 text-right whitespace-nowrap">
                           <button
                             type="button"
                             onClick={() => {
@@ -748,15 +985,15 @@ export default function Owner360Detail({ owner, onBack, onSelectBuilding, onPush
                               if (onSelectBuilding) onSelectBuilding(targetBldg);
                               else window.location.hash = `#buildings?tower=${encodeURIComponent(targetBldg)}`;
                             }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium text-blue-400 hover:text-white bg-blue-500/10 hover:bg-blue-600/30 border border-blue-500/20 hover:border-blue-500/40 transition-all cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-medium text-blue-400 hover:text-white bg-blue-500/10 hover:bg-blue-600/30 border border-blue-500/20 hover:border-blue-500/40 transition-all cursor-pointer"
                             title={`Open ${prop.cleanBuilding} in Building 360`}
                           >
                             <span>Building 360</span>
-                            <ExternalLink className="w-3 h-3" />
+                            <ExternalLink className="w-2.5 h-2.5" />
                           </button>
                         </td>
                       </tr>
-                    ))}
+                    );})}
                   </tbody>
                 </table>
               </div>
@@ -850,6 +1087,175 @@ export default function Owner360Detail({ owner, onBack, onSelectBuilding, onPush
                 </div>
               )}
             </div>
+
+            {/* Market Comparables Sub-Card (Precomputed DLD Sales + Ejari Leases) */}
+            {activeCompEntry && (
+              <div className="ds-card p-6">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 mb-4 border-b border-[#1c2e42]">
+                  <div>
+                    <h2 className="text-base font-bold text-white tracking-tight flex items-center gap-2">
+                      <TrendingUp className="w-4 h-4 text-emerald-400" />
+                      <span>Building Market Comparables</span>
+                    </h2>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      {activeCompEntry.benchmark.match_source === 'AREA'
+                        ? `Area Benchmark (${activeCompEntry.benchmark.area_name})`
+                        : `${activeCompEntry.benchmark.match_source === 'BUILDING' ? 'Tower' : 'Project'} Benchmark · ${activeCompEntry.benchmark.display_name}`}
+                    </p>
+                  </div>
+
+                  {compBuildings.length > 1 && (
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {compBuildings.slice(0, 5).map((cb) => (
+                        <button
+                          key={cb.key}
+                          type="button"
+                          onClick={() => setSelectedCompBuilding(cb.key)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all cursor-pointer truncate max-w-[160px] ${
+                            activeCompEntry.key === cb.key
+                              ? 'bg-blue-600 text-white'
+                              : 'bg-[#06111e] border border-[#1b2b3d] text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {cb.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* 4 Quiet Comparable Summary Tiles */}
+                {(() => {
+                  const bm = activeCompEntry.benchmark;
+                  const mm = activeCompEntry.metrics;
+                  const recentSales = Array.isArray(bm.recent_sales_json) ? bm.recent_sales_json : [];
+                  const recentRentals = Array.isArray(bm.recent_rentals_json) ? bm.recent_rentals_json : [];
+
+                  return (
+                    <>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
+                        <div className="bg-[#06111e] border border-[#1b2b3d] rounded-xl p-3">
+                          <div className="text-[10px] uppercase tracking-wider text-slate-400 mb-1">Median Sale PSF</div>
+                          <div className="text-sm font-bold text-white font-sans tabular-nums">
+                            {mm.compSalePsf ? `AED ${mm.compSalePsf.toLocaleString()}/sqft` : '—'}
+                          </div>
+                          <div className="text-[10px] text-slate-400 mt-0.5 font-sans tabular-nums">
+                            {mm.yoyChangePct !== null ? (
+                              <span className={mm.yoyChangePct >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
+                                {mm.yoyChangePct >= 0 ? '+' : ''}{mm.yoyChangePct}% YoY
+                              </span>
+                            ) : (
+                              <span>{mm.salesCount ? `${mm.salesCount} ${mm.salesScope} sales` : 'No sales comps'}</span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="bg-[#06111e] border border-[#1b2b3d] rounded-xl p-3">
+                          <div className="text-[10px] uppercase tracking-wider text-slate-400 mb-1">Median Annual Rent</div>
+                          <div className="text-sm font-bold text-white font-sans tabular-nums">
+                            {bm.median_annual_rent
+                              ? `AED ${Math.round(bm.median_annual_rent).toLocaleString()}`
+                              : (mm.estAnnualRent ? `AED ${mm.estAnnualRent.toLocaleString()}` : '—')}
+                          </div>
+                          <div className="text-[10px] text-slate-400 mt-0.5 font-sans tabular-nums">
+                            {mm.rentalsCount ? `${mm.rentalsCount.toLocaleString()} Ejari leases (${mm.rentalScope})` : 'No Ejari leases'}
+                          </div>
+                        </div>
+
+                        <div className="bg-[#06111e] border border-[#1b2b3d] rounded-xl p-3">
+                          <div className="text-[10px] uppercase tracking-wider text-slate-400 mb-1">Est. Gross Yield</div>
+                          <div className="text-sm font-bold text-emerald-400 font-sans tabular-nums">
+                            {mm.impliedYieldPct ? `${mm.impliedYieldPct}%` : '—'}
+                          </div>
+                          <div className="text-[10px] text-slate-400 mt-0.5 font-sans tabular-nums">
+                            {mm.compRentPsf ? `AED ${mm.compRentPsf}/sqft rent` : 'Rental / Sale Ratio'}
+                          </div>
+                        </div>
+
+                        <div className="bg-[#06111e] border border-[#1b2b3d] rounded-xl p-3">
+                          <div className="text-[10px] uppercase tracking-wider text-slate-400 mb-1">Recent Activity</div>
+                          <div className="text-sm font-bold text-white font-sans tabular-nums">
+                            {(bm.sales_count_recent || 0).toLocaleString()} Sales
+                          </div>
+                          <div className="text-[10px] text-slate-400 mt-0.5 font-sans tabular-nums">
+                            {bm.ready_sales_count || 0} Ready · {bm.offplan_sales_count || 0} Off-Plan
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Latest DLD Sales & Ejari Rentals Tables */}
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="bg-[#06111e] border border-[#1b2b3d] rounded-xl p-3.5">
+                          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-2.5 flex items-center justify-between">
+                            <span>Latest DLD Sales Comps</span>
+                            <span className="text-[10px] text-slate-500 font-normal">Latest {recentSales.length}</span>
+                          </div>
+                          {recentSales.length > 0 ? (
+                            <div className="divide-y divide-[#1b2b3d]/60 text-[11px] font-sans tabular-nums">
+                              {recentSales.map((s, sIdx) => (
+                                <div key={sIdx} className="py-2 flex items-center justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <div className="text-white font-medium truncate">
+                                      AED {Number(s.price || 0).toLocaleString()}
+                                    </div>
+                                    <div className="text-[10px] text-slate-400">
+                                      {s.date || '—'}{s.size_sqft ? ` · ${s.size_sqft} sq.ft` : ''}{s.reg_type ? ` · ${s.reg_type}` : ''}
+                                    </div>
+                                  </div>
+                                  <span className="text-emerald-400 font-semibold shrink-0">
+                                    {s.price_psf ? `${s.price_psf.toLocaleString()}/sqft` : '—'}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <div className="text-[11px] text-slate-500 py-4 text-center">No recent DLD sales recorded.</div>
+                          )}
+                        </div>
+
+                        <div className="bg-[#06111e] border border-[#1b2b3d] rounded-xl p-3.5">
+                          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-2.5 flex items-center justify-between">
+                            <span>Latest Ejari Rental Leases</span>
+                            <span className="text-[10px] text-slate-500 font-normal">Latest {recentRentals.length}</span>
+                          </div>
+                          {recentRentals.length > 0 ? (
+                            <div className="divide-y divide-[#1b2b3d]/60 text-[11px] font-sans tabular-nums">
+                              {recentRentals.map((r, rIdx) => (
+                                <div key={rIdx} className="py-2 flex items-center justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <div className="text-white font-medium truncate">
+                                      AED {Number(r.annual_rent || 0).toLocaleString()} / yr
+                                    </div>
+                                    <div className="text-[10px] text-slate-400">
+                                      {r.date || '—'}{r.size_sqft ? ` · ${r.size_sqft} sq.ft` : ''}
+                                    </div>
+                                  </div>
+                                  <span className="text-blue-300 font-semibold shrink-0">
+                                    {r.rent_psf ? `${r.rent_psf}/sqft` : '—'}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <div className="text-[11px] text-slate-500 py-4 text-center">No recent Ejari leases recorded for this tower.</div>
+                          )}
+                        </div>
+                      </div>
+
+                      {(bm.nearest_metro || bm.nearest_mall) && (
+                        <div className="text-[11px] text-slate-400 mt-3 pt-2.5 border-t border-[#1c2e42] flex items-center gap-2 flex-wrap">
+                          <MapPin className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                          <span>
+                            {[bm.nearest_metro, bm.nearest_mall].filter(Boolean).join(' · ')}
+                          </span>
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
+              </div>
+            )}
+            </>
           )}
 
           {/* TAB 2: CONTACTS & PROFILE */}
@@ -860,18 +1266,29 @@ export default function Owner360Detail({ owner, onBack, onSelectBuilding, onPush
               <div className="ds-card p-5">
                 <div className="flex items-center justify-between mb-3 text-xs text-slate-400">
                   <span className="font-semibold uppercase tracking-wider">Primary Phone</span>
-                  <Phone className="w-4 h-4 text-emerald-400" />
+                  <Phone className={`w-4 h-4 ${isDncSuppressed ? 'text-rose-400' : 'text-emerald-400'}`} />
                 </div>
+                {isDncSuppressed && (
+                  <div className="mb-3 p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-[11px] text-rose-300 flex items-center gap-2">
+                    <ShieldAlert className="w-4 h-4 shrink-0" />
+                    <span>Flagged on DNC suppression list — outreach locked.</span>
+                  </div>
+                )}
                 <div className="flex items-center justify-between bg-[#06111e] p-3 rounded-xl border border-[#1b2b3d]">
                   <div>
                     <span className="text-base font-bold font-sans tabular-nums text-white">{phoneNumber}</span>
+                    {phoneValidityLabel && (
+                      <div className="text-[10px] text-slate-400 mt-0.5">
+                        {phoneValidityLabel}{investorLocalTime ? ` · Local time: ${investorLocalTime}` : ''}
+                      </div>
+                    )}
                     {rescuedPhone && (
                       <div className="text-[10px] text-blue-400 font-semibold mt-0.5">
                         Rescued &amp; Verified from shifted spreadsheet cell
                       </div>
                     )}
                   </div>
-                  {isAvailablePhone && (
+                  {isAvailablePhone && !isDncSuppressed && (
                     <button 
                       onClick={() => copyToClipboard(phoneNumber, 'phone')}
                       className="p-1.5 hover:bg-[#102035] rounded-lg text-slate-400 hover:text-white transition-colors cursor-pointer"
@@ -881,15 +1298,24 @@ export default function Owner360Detail({ owner, onBack, onSelectBuilding, onPush
                   )}
                 </div>
                 <div className="mt-3 flex gap-2">
-                  <a 
-                    href={`tel:${phoneNumber.replace(/\s+/g, '')}`} 
-                    className="flex-1 py-2 text-center rounded-lg bg-emerald-500/15 text-emerald-300 font-semibold text-xs hover:bg-emerald-500/25 transition-colors border border-emerald-500/30"
-                  >
-                    Direct Call
-                  </a>
+                  {isDncSuppressed || !isAvailablePhone ? (
+                    <button
+                      disabled
+                      className="flex-1 py-2 text-center rounded-lg bg-white/5 text-white/30 font-semibold text-xs border border-white/10 cursor-not-allowed"
+                    >
+                      {isDncSuppressed ? 'Call Blocked (DNC)' : 'Call Unavailable'}
+                    </button>
+                  ) : (
+                    <a 
+                      href={`tel:${phoneNumber.replace(/\s+/g, '')}`} 
+                      className="flex-1 py-2 text-center rounded-lg bg-emerald-500/15 text-emerald-300 font-semibold text-xs hover:bg-emerald-500/25 transition-colors border border-emerald-500/30"
+                    >
+                      Direct Call
+                    </a>
+                  )}
                   {(() => {
                     const cleanDigits = String(phoneNumber || '').replace(/\D/g, '');
-                    const canWa = cleanDigits.length >= 8 && !String(phoneNumber || '').startsWith('+9714') && !String(phoneNumber || '').startsWith('04');
+                    const canWa = !isDncSuppressed && cleanDigits.length >= 8 && !String(phoneNumber || '').startsWith('+9714') && !String(phoneNumber || '').startsWith('04');
                     return canWa ? (
                       <a 
                         href={`https://wa.me/${cleanDigits}`} 
@@ -903,9 +1329,9 @@ export default function Owner360Detail({ owner, onBack, onSelectBuilding, onPush
                       <button 
                         disabled
                         className="flex-1 py-2 text-center rounded-lg bg-white/5 text-white/30 font-semibold text-xs border border-white/10 cursor-not-allowed"
-                        title="WhatsApp unavailable for landline or unlisted numbers"
+                        title={isDncSuppressed ? 'Disabled due to DNC suppression' : 'WhatsApp unavailable for landline or unlisted numbers'}
                       >
-                        WhatsApp Unavailable
+                        {isDncSuppressed ? 'WhatsApp Blocked (DNC)' : 'WhatsApp Unavailable'}
                       </button>
                     );
                   })()}
@@ -957,24 +1383,31 @@ export default function Owner360Detail({ owner, onBack, onSelectBuilding, onPush
                     <div className="font-sans tabular-nums font-medium text-white">{owner.emirates_id || 'Not on file'}</div>
                   </div>
                   <div className="bg-[#06111e] p-3 rounded-xl border border-[#1b2b3d]">
-                    <div className="text-slate-400 mb-1">Passport Expiry</div>
-                    <div className="font-sans tabular-nums font-medium text-white">{owner.passport_expiry || 'N/A'}</div>
+                    <div className="text-slate-400 mb-1">Timezone</div>
+                    <div className="font-sans tabular-nums font-medium text-white">
+                      {ownerTimezone}{investorLocalTime ? ` · ${investorLocalTime}` : ''}
+                    </div>
                   </div>
                   <div className="bg-[#06111e] p-3 rounded-xl border border-[#1b2b3d]">
                     <div className="text-slate-400 mb-1">Golden Visa Status</div>
-                    <div className={`font-semibold ${
-                      trueValuation >= 2000000
-                        ? 'text-emerald-400' 
-                        : trueValuation > 0
-                        ? 'text-amber-400'
-                        : 'text-slate-400'
-                    }`}>
-                      {trueValuation >= 2000000
-                        ? 'Eligible (AED 2M+ Equity)' 
-                        : trueValuation > 0
-                        ? `AED ${(trueValuation / 1000000).toFixed(1)}M / AED 2.0M Threshold`
-                        : 'Pending Valuation'}
-                    </div>
+                    {(() => {
+                      const visaBasis = trueValuation > 0 ? trueValuation : portfolioIntel.estMarketValueSum;
+                      return (
+                        <div className={`font-semibold ${
+                          visaBasis >= 2000000
+                            ? 'text-emerald-400' 
+                            : visaBasis > 0
+                            ? 'text-amber-400'
+                            : 'text-slate-400'
+                        }`}>
+                          {visaBasis >= 2000000
+                            ? (trueValuation >= 2000000 ? 'Eligible (AED 2M+ Purchase)' : 'Est. Eligible (AED 2M+ Market)') 
+                            : visaBasis > 0
+                            ? `AED ${(visaBasis / 1000000).toFixed(1)}M / AED 2.0M Threshold`
+                            : 'Pending Valuation'}
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
               </div>
@@ -1005,17 +1438,17 @@ export default function Owner360Detail({ owner, onBack, onSelectBuilding, onPush
             </div>
           )}
 
-          {/* TAB 4: SOURCE DOCUMENTS */}
+          {/* TAB 4: SOURCE DOCUMENTS & DEED PROVENANCE */}
           {activeTab === 'evidence' && (
             <div className="ds-card p-5 space-y-4 text-xs">
               <div>
-                <h3 className="text-sm font-bold text-white mb-3">Data Source &amp; Import History</h3>
+                <h3 className="text-sm font-bold text-white mb-3">Data Source &amp; DLD Deed Provenance</h3>
               </div>
 
               <div className="space-y-3 font-sans tabular-nums">
                 <div className="p-3 bg-[#06111e] rounded-xl border border-[#1b2b3d]">
                   <div className="text-slate-400 mb-1">Source Data File</div>
-                  <div className="text-white font-bold">{owner.vendor_source_file || 'MASTER DUBAI NEW TRANSACTIONS.xlsx'}</div>
+                  <div className="text-white font-bold">{sourceFileName}</div>
                 </div>
 
                 <div className="p-3 bg-[#06111e] rounded-xl border border-[#1b2b3d]">
@@ -1028,11 +1461,40 @@ export default function Owner360Detail({ owner, onBack, onSelectBuilding, onPush
                   <div className="text-emerald-400 font-bold">
                     {owner.match_criteria === 'EMIRATES_ID' 
                       ? 'Government ID Verified (100% Match)' 
-                      : owner.match_criteria === 'MOBILE_AND_NAME' 
+                      : (owner.match_criteria === 'MOBILE_AND_NAME' || owner.match_criteria === 'UNIQUE_MOBILE')
                       ? 'Phone & Name Verified (High Confidence)' 
                       : 'Property Deed Record'}
                   </div>
+                  {owner.merge_proof?.unit_count && (
+                    <div className="text-[11px] text-slate-400 mt-1">
+                      Anchor: {owner.merge_proof.merge_anchor || owner.match_criteria} · {owner.merge_proof.unit_count} linked unit records
+                    </div>
+                  )}
                 </div>
+
+                {matchedDeedRows.length > 0 && (
+                  <div className="p-3 bg-[#06111e] rounded-xl border border-[#1b2b3d]">
+                    <div className="text-slate-400 mb-2">Verified DLD Deed Transactions ({matchedDeedRows.length})</div>
+                    <div className="divide-y divide-[#1b2b3d]/60">
+                      {matchedDeedRows.slice(0, 10).map((dp, dIdx) => (
+                        <div key={dIdx} className="py-1.5 flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="text-white font-medium truncate">
+                              Deed #{dp.dld_deed_number}
+                            </div>
+                            <div className="text-[10px] text-slate-400 truncate">
+                              {dp.cleanBuilding}{dp.cleanUnit ? ` · Unit ${dp.cleanUnit}` : ''}
+                              {dp.deedInfo?.procedure_name ? ` · ${dp.deedInfo.procedure_name}` : ''}
+                            </div>
+                          </div>
+                          <span className="text-emerald-400 shrink-0 font-semibold">
+                            {dp.verified_purchase_price ? formatShortAed(dp.verified_purchase_price) : 'Verified'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -1051,14 +1513,28 @@ export default function Owner360Detail({ owner, onBack, onSelectBuilding, onPush
               <p>
                 <strong className="text-white">{owner.name}</strong> holds{' '}
                 <strong className="text-emerald-400 font-semibold">{propertiesCount} verified {propertiesCount > 1 ? 'assets' : 'asset'}</strong> across{' '}
-                <strong className="text-white">{owner.area || 'Dubai'}</strong>.
+                <strong className="text-white">{owner.area || 'Dubai'}</strong>
+                {portfolioIntel.earliestPurchaseDate ? <> (earliest purchase <strong className="text-white">{portfolioIntel.earliestPurchaseDate.slice(0, 4)}</strong>)</> : null}.
               </p>
               <p>
-                Portfolio valuation is <strong className="text-emerald-400">{formattedPortfolio}</strong>. 
-                {isAvailablePhone ? (
-                  <> Contact phone verified as <strong className="text-white">{phoneNumber}</strong>.</>
+                {formattedEstMarket ? (
+                  <>
+                    Estimated portfolio value is <strong className="text-emerald-400">{formattedEstMarket}</strong>
+                    {portfolioIntel.portfolioGainPct !== null && (
+                      <> (<strong className={portfolioIntel.portfolioGainPct >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
+                        {portfolioIntel.portfolioGainPct >= 0 ? '+' : ''}{portfolioIntel.portfolioGainPct}%
+                      </strong> vs {formattedPortfolio} cost)</>
+                    )}.
+                  </>
                 ) : (
-                  <> Contact phone is unlisted on official deed records.</>
+                  <>Recorded portfolio value is <strong className="text-emerald-400">{formattedPortfolio}</strong>.</>
+                )}{' '}
+                {isDncSuppressed ? (
+                  <>Line is <strong className="text-rose-400">DNC suppressed</strong> — outreach disabled.</>
+                ) : isAvailablePhone ? (
+                  <>Reachable at <strong className="text-white">{phoneNumber}</strong>.</>
+                ) : (
+                  <>Contact phone is unlisted on deed records.</>
                 )}
               </p>
               <p className="text-slate-400 text-[11px] pt-1 border-t border-[#1b2b3d]">
@@ -1068,10 +1544,30 @@ export default function Owner360Detail({ owner, onBack, onSelectBuilding, onPush
 
             {/* Quick Specs List */}
             <div className="space-y-3 text-xs mb-6 border-b border-white/[0.08] pb-6">
+              {formattedEstMarket && (
+                <div className="flex justify-between items-center">
+                  <span className="text-white/40">Est. Market Value</span>
+                  <span className="font-bold text-emerald-400 font-sans tabular-nums">{formattedEstMarket}</span>
+                </div>
+              )}
               <div className="flex justify-between items-center">
-                <span className="text-white/40">Portfolio Valuation</span>
-                <span className="font-bold text-emerald-400">{formattedPortfolio}</span>
+                <span className="text-white/40">{formattedEstMarket ? 'Purchase Basis' : 'Portfolio Valuation'}</span>
+                <span className="font-semibold text-white font-sans tabular-nums">{formattedPortfolio}</span>
               </div>
+              {portfolioIntel.portfolioGainPct !== null && (
+                <div className="flex justify-between items-center">
+                  <span className="text-white/40">Est. Equity Gain</span>
+                  <span className={`font-bold font-sans tabular-nums ${portfolioIntel.portfolioGainPct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                    {portfolioIntel.portfolioGainPct >= 0 ? '+' : ''}{portfolioIntel.portfolioGainPct}%
+                  </span>
+                </div>
+              )}
+              {primaryComps?.impliedYieldPct && (
+                <div className="flex justify-between items-center">
+                  <span className="text-white/40">Est. Gross Yield</span>
+                  <span className="font-semibold text-blue-300 font-sans tabular-nums">{primaryComps.impliedYieldPct}% ({primaryComps.rentalScope})</span>
+                </div>
+              )}
               <div className="flex justify-between items-center">
                 <span className="text-white/40">Master Community</span>
                 <span className="font-semibold text-white">{owner.area || 'Dubai'}</span>
@@ -1084,7 +1580,9 @@ export default function Owner360Detail({ owner, onBack, onSelectBuilding, onPush
               </div>
               <div className="flex justify-between items-center">
                 <span className="text-white/40">Direct Phone</span>
-                <span className="font-sans tabular-nums text-white/90 truncate max-w-[170px]">{phoneNumber}</span>
+                <span className={`font-sans tabular-nums truncate max-w-[170px] ${isDncSuppressed ? 'text-rose-400' : 'text-white/90'}`}>
+                  {phoneNumber}
+                </span>
               </div>
               <div className="flex justify-between items-center">
                 <span className="text-white/40">Bitrix Sync</span>
@@ -1211,13 +1709,20 @@ export default function Owner360Detail({ owner, onBack, onSelectBuilding, onPush
               <button onClick={() => setShowFollowupModal(false)} className="text-white/40 hover:text-white p-1 text-lg cursor-pointer">✕</button>
             </div>
 
+            {isDncSuppressed && (
+              <div className="mb-4 p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300 flex items-center gap-2">
+                <ShieldAlert className="w-4 h-4 shrink-0" />
+                <span>Warning: Owner is on the DNC suppression list. Direct WhatsApp sending is locked.</span>
+              </div>
+            )}
+
             <div className="space-y-4 text-xs mb-6">
               <div>
                 <label className="text-white/50 block mb-1.5 font-medium">WhatsApp Message Draft</label>
                 <textarea
                   readOnly
                   rows={5}
-                  value={`Hi ${owner.name}, this is ${assignedAgent} from A Squared Real Estate. I'm reaching out regarding your property in ${primaryPropertyName}. We've noticed strong buyer interest in the development this quarter and have qualified investors looking for units. Would you be open to a quick valuation update this week?`}
+                  value={followUpDraftText}
                   className="w-full bg-black/40 border border-white/15 rounded-xl p-3 text-white font-sans text-xs focus:outline-none"
                 />
               </div>
@@ -1232,10 +1737,10 @@ export default function Owner360Detail({ owner, onBack, onSelectBuilding, onPush
               </button>
               {(() => {
                 const rawDigits = String(phoneNumber || '').replace(/\D/g, '');
-                const isValidMobile = rawDigits.length >= 8 && !String(phoneNumber || '').startsWith('+9714') && !String(phoneNumber || '').startsWith('04');
+                const isValidMobile = !isDncSuppressed && rawDigits.length >= 8 && !String(phoneNumber || '').startsWith('+9714') && !String(phoneNumber || '').startsWith('04');
                 return isValidMobile ? (
                   <a
-                    href={`https://wa.me/${rawDigits}?text=${encodeURIComponent(`Hi ${owner.name}, this is ${assignedAgent} from A Squared Real Estate. I'm reaching out regarding your property in ${primaryPropertyName}. We've noticed strong buyer interest in the area this quarter. Would you be open to a quick valuation update this week?`)}`}
+                    href={`https://wa.me/${rawDigits}?text=${encodeURIComponent(followUpDraftText)}`}
                     target="_blank"
                     rel="noreferrer"
                     className="px-4 py-2 rounded-xl bg-green-600 hover:bg-green-500 text-white font-bold text-xs transition-colors flex items-center gap-2 shadow-lg shadow-green-600/30 cursor-pointer"
@@ -1247,10 +1752,10 @@ export default function Owner360Detail({ owner, onBack, onSelectBuilding, onPush
                   <button
                     disabled
                     className="px-4 py-2 rounded-xl bg-white/5 border border-white/10 text-white/40 font-bold text-xs flex items-center gap-2 cursor-not-allowed"
-                    title="A valid mobile phone number is required for WhatsApp"
+                    title={isDncSuppressed ? 'Disabled due to DNC suppression' : 'A valid mobile phone number is required for WhatsApp'}
                   >
                     <MessageSquare className="w-4 h-4" />
-                    WhatsApp Unavailable (No Mobile)
+                    {isDncSuppressed ? 'WhatsApp Blocked (DNC)' : 'WhatsApp Unavailable (No Mobile)'}
                   </button>
                 );
               })()}

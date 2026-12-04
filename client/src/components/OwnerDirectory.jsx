@@ -192,7 +192,7 @@ export default function OwnerDirectory({ globalAgentId = '6', globalAgentName = 
   const itemsPerPage = 50;
   const [customPageInput, setCustomPageInput] = useState('');
   const customPageInputRef = useRef(null);
-  const [totalCount, setTotalCount] = useState(785828);
+  const [totalCount, setTotalCount] = useState(1001832);
   const fetchIdRef = useRef(0);
   const totalPages = Math.max(1, Math.ceil(totalCount / itemsPerPage));
   const isSearching = searchTerm.trim().length > 1;
@@ -316,39 +316,55 @@ export default function OwnerDirectory({ globalAgentId = '6', globalAgentName = 
       const offset = (currentPage - 1) * itemsPerPage;
       const isSearching = searchTerm.trim().length > 1;
 
-      let url = `https://qgxgtavkovqklijfpnfl.supabase.co/rest/v1/canonical_owners?select=canonical_owner_id,full_name,primary_building,primary_area,phone_normalized,phone_raw,nationality,emirates_id,total_units,total_portfolio_valuation,ownership_type,match_criteria,match_confidence,bitrix_id,assigned_agent,assigned_agent_id,bitrix_status,sample_owner_id,primary_property_type,bedrooms,source_file,registration_date&limit=${itemsPerPage}&offset=${offset}`;
+      let url = `https://qgxgtavkovqklijfpnfl.supabase.co/rest/v1/verified_canonical_owners_v1?select=verified_canonical_id,full_name_clean,entity_type,primary_building_clean,primary_area_clean,phone_normalized,phone_raw,contact_timezone,nationality_clean,emirates_id_clean,total_verified_units,total_portfolio_valuation,ownership_type,merge_anchor,merge_proof,bitrix_id,assigned_agent,assigned_agent_id,bitrix_status,sample_owner_id,primary_property_type,bedrooms,source_file,registration_date&limit=${itemsPerPage}&offset=${offset}`;
 
       // 1. Search Query
       if (isSearching) {
         const queryTerm = searchTerm.trim();
         const parsed = parseIdQuery(queryTerm);
 
-        if (parsed) {
+        if (/^vco-/i.test(queryTerm)) {
+          const cleanQ = queryTerm.replace(/[,():]/g, ' ').replace(/\s+/g, ' ').trim();
+          url += `&verified_canonical_id=ilike.*${encodeURIComponent(cleanQ)}*`;
+        } else if (parsed) {
           if (parsed.intent === 'phone') {
-            const pExact = queryTerm.startsWith('+') ? queryTerm : `+${parsed.digits}`;
+            const pExact = queryTerm.startsWith('+')
+              ? queryTerm
+              : (parsed.digits.startsWith('05') && parsed.digits.length === 10
+                ? `+971${parsed.digits.slice(1)}`
+                : (parsed.digits.startsWith('5') && parsed.digits.length === 9
+                  ? `+971${parsed.digits}`
+                  : `+${parsed.digits}`));
             url += `&phone_normalized=eq.${encodeURIComponent(pExact)}`;
           } else if (parsed.intent === 'bitrix') {
-            url += `&bitrix_id=eq.${encodeURIComponent(queryTerm)}`;
+            url += `&bitrix_id=eq.${encodeURIComponent(parsed.bitrixVariants?.[0] || queryTerm)}`;
           } else if (parsed.intent === 'eid' || (parsed.digits && parsed.digits.startsWith('784'))) {
-            // EID Search: query indexed emirates_id column
+            // EID Search: query indexed emirates_id_clean column
             const eidClauses = [
-              `emirates_id.ilike.*${encodeURIComponent(parsed.digits)}*`
+              `emirates_id_clean.ilike.*${encodeURIComponent(parsed.digits)}*`
             ];
             if (parsed.eidVariants && parsed.eidVariants.length > 0) {
               parsed.eidVariants.forEach(v => {
                 const cleanV = String(v).replace(/[,():]/g, ' ').trim();
-                if (cleanV) eidClauses.push(`emirates_id.ilike.*${encodeURIComponent(cleanV)}*`);
+                if (cleanV) eidClauses.push(`emirates_id_clean.ilike.*${encodeURIComponent(cleanV)}*`);
               });
             }
             url += `&or=(${Array.from(new Set(eidClauses)).join(',')})`;
           } else {
             const cleanQ = queryTerm.replace(/[,():]/g, ' ').replace(/\s+/g, ' ').trim();
             const orClauses = [
-              `canonical_owner_id.ilike.*${encodeURIComponent(cleanQ)}*`,
-              `sample_owner_id.ilike.*${encodeURIComponent(cleanQ)}*`
+              `verified_canonical_id.ilike.*${encodeURIComponent(cleanQ)}*`,
+              `sample_owner_id.ilike.*${encodeURIComponent(cleanQ)}*`,
+              `bitrix_id.eq.${encodeURIComponent(parsed.bitrixVariants?.[0] || cleanQ)}`
             ];
             if (parsed.digits && parsed.digits.length >= 7) {
-              const pExact = queryTerm.startsWith('+') ? queryTerm : `+${parsed.digits}`;
+              const pExact = queryTerm.startsWith('+')
+                ? queryTerm
+                : (parsed.digits.startsWith('05') && parsed.digits.length === 10
+                  ? `+971${parsed.digits.slice(1)}`
+                  : (parsed.digits.startsWith('5') && parsed.digits.length === 9
+                    ? `+971${parsed.digits}`
+                    : `+${parsed.digits}`));
               orClauses.push(`phone_normalized.eq.${encodeURIComponent(pExact)}`);
             }
             url += `&or=(${orClauses.join(',')})`;
@@ -357,7 +373,7 @@ export default function OwnerDirectory({ globalAgentId = '6', globalAgentName = 
           // General search: clean commas, colons, and parentheses that crash PostgREST or=(...)
           const cleanQ = queryTerm.replace(/[,():]/g, ' ').replace(/\s+/g, ' ').trim();
           const enc = encodeURIComponent(cleanQ);
-          url += `&or=(full_name.ilike.*${enc}*,primary_building.ilike.*${enc}*,assigned_agent.ilike.*${enc}*,canonical_owner_id.ilike.*${enc}*)`;
+          url += `&or=(full_name_clean.ilike.*${enc}*,primary_building_clean.ilike.*${enc}*,assigned_agent.ilike.*${enc}*,verified_canonical_id.ilike.*${enc}*)`;
         }
       }
 
@@ -365,24 +381,24 @@ export default function OwnerDirectory({ globalAgentId = '6', globalAgentName = 
       if (areaFilter !== 'Any') {
         const areaLower = areaFilter.toLowerCase();
         if (areaLower.includes('downtown')) {
-          url += `&or=(primary_area.ilike.*Downtown*,primary_area.ilike.*Burj Khalifa*)`;
+          url += `&or=(primary_area_clean.ilike.*Downtown*,primary_area_clean.ilike.*Burj Khalifa*)`;
         } else if (areaLower.includes('marina')) {
-          url += `&or=(primary_area.ilike.*Dubai Marina*,primary_area.ilike.*Marsa Dubai*)`;
+          url += `&or=(primary_area_clean.ilike.*Dubai Marina*,primary_area_clean.ilike.*Marsa Dubai*)`;
         } else if (areaLower.includes('jlt') || areaLower.includes('jumeirah lake')) {
-          url += `&primary_area=ilike.*Jumeirah Lake*`;
+          url += `&primary_area_clean=ilike.*Jumeirah Lake*`;
         } else if (areaLower.includes('jvc') || areaLower.includes('jumeirah village')) {
-          url += `&primary_area=ilike.*Jumeirah Village Circle*`;
+          url += `&primary_area_clean=ilike.*Jumeirah Village Circle*`;
         } else if (areaLower.includes('creek')) {
-          url += `&primary_area=ilike.*Creek*`;
+          url += `&primary_area_clean=ilike.*Creek*`;
         } else {
           const areaParam = areaFilter.replace(/\s*\(JLT\)|\s*\(JVC\)/g, '').trim();
-          url += `&primary_area=ilike.*${encodeURIComponent(areaParam)}*`;
+          url += `&primary_area_clean=ilike.*${encodeURIComponent(areaParam)}*`;
         }
       }
 
       // 3. Building
       if (buildingFilter !== 'Any') {
-        url += `&primary_building=ilike.*${encodeURIComponent(buildingFilter)}*`;
+        url += `&primary_building_clean=ilike.*${encodeURIComponent(buildingFilter)}*`;
       }
 
       // 4. Property Subtype
@@ -419,11 +435,11 @@ export default function OwnerDirectory({ globalAgentId = '6', globalAgentName = 
 
       // 9. Portfolio Size
       if (portfolioSizeFilter === 'Single Unit') {
-        url += '&total_units=eq.1';
+        url += '&total_verified_units=eq.1';
       } else if (portfolioSizeFilter === 'Multi-Unit (2+)') {
-        url += '&total_units=gte.2';
+        url += '&total_verified_units=gte.2';
       } else if (portfolioSizeFilter === 'Large Portfolio (5+)') {
-        url += '&total_units=gte.5';
+        url += '&total_verified_units=gte.5';
       }
 
       // 10. Agent
@@ -450,21 +466,21 @@ export default function OwnerDirectory({ globalAgentId = '6', globalAgentName = 
 
       // 12. Sort Order (Always active)
       if (sortBy === 'Name A–Z') {
-        url += `&order=full_name.asc`;
+        url += `&order=full_name_clean.asc`;
       } else if (sortBy === 'Name Z–A') {
-        url += `&order=full_name.desc`;
+        url += `&order=full_name_clean.desc`;
       } else if (sortBy === 'Price: High to Low') {
         url += `&order=total_portfolio_valuation.desc.nullslast`;
       } else if (sortBy === 'Price: Low to High') {
         url += `&order=total_portfolio_valuation.asc.nullslast`;
       } else if (sortBy === 'Most Properties') {
-        url += `&order=total_units.desc.nullslast`;
+        url += `&order=total_verified_units.desc.nullslast`;
       } else if (sortBy === 'Lead ID (Newest)') {
-        url += `&order=canonical_owner_id.desc`;
+        url += `&order=verified_canonical_id.desc`;
       } else if (sortBy === 'Lead ID (Oldest)') {
-        url += `&order=canonical_owner_id.asc`;
+        url += `&order=verified_canonical_id.asc`;
       } else {
-        url += `&order=total_units.desc.nullslast`;
+        url += `&order=total_verified_units.desc.nullslast`;
       }
       
       const response = await axios.get(url, { 
@@ -500,24 +516,31 @@ export default function OwnerDirectory({ globalAgentId = '6', globalAgentName = 
       
       if (Array.isArray(response.data)) {
         const mapped = response.data.map(row => {
+          const rawBldg = row.primary_building_clean || row.primary_building || row.building_name;
+          const rawArea = row.primary_area_clean || row.primary_area;
+          const rawName = row.full_name_clean || row.full_name;
+          const rawUnits = row.total_verified_units ?? row.total_units ?? 1;
+          const canonicalId = row.verified_canonical_id || row.canonical_owner_id;
+          const anchor = row.merge_anchor || row.match_criteria || 'SINGLE_RECORD';
+
           let cleanUnit = row.unit_number ? String(row.unit_number).replace(/^unit\s*[:#-]?\s*/i, '').replace(/[\s\-_/]+$/, '').trim() : null;
-          if (!cleanUnit && (row.primary_building || row.building_name)) {
-            const match = String(row.primary_building || row.building_name).match(/\b(?:Unit|Flat|Apt|Villa|Suite|#)\s*([A-Za-z0-9_-]+)/i);
+          if (!cleanUnit && rawBldg) {
+            const match = String(rawBldg).match(/\b(?:Unit|Flat|Apt|Villa|Suite|#)\s*([A-Za-z0-9_-]+)/i);
             if (match) cleanUnit = match[1];
           }
-          let cleanBuilding = (row.primary_building || row.building_name) ? String(row.primary_building || row.building_name).trim() : 'Dubai';
+          let cleanBuilding = rawBldg ? String(rawBldg).trim() : 'Dubai';
           if (cleanBuilding === '1' || cleanBuilding.toLowerCase() === 'null') {
-            cleanBuilding = row.primary_area || 'Dubai';
+            cleanBuilding = rawArea || 'Dubai';
           }
           if (/^[A-Z]{2,}\d+[A-Z0-9_-]+$/i.test(cleanBuilding)) {
             cleanBuilding = `Plot Demarcation: ${cleanBuilding}`;
           } else if (/^\d{1,4}$/.test(cleanBuilding)) {
-            cleanBuilding = `${row.primary_area ? `${row.primary_area} · ` : ''}Villa / Plot ${cleanBuilding}`;
-          } else if (['dubai', 'uae'].includes(cleanBuilding.toLowerCase()) && row.primary_area && row.primary_area.toLowerCase() !== 'dubai') {
-            cleanBuilding = row.primary_area;
+            cleanBuilding = `${rawArea ? `${rawArea} · ` : ''}Villa / Plot ${cleanBuilding}`;
+          } else if (['dubai', 'uae'].includes(cleanBuilding.toLowerCase()) && rawArea && rawArea.toLowerCase() !== 'dubai') {
+            cleanBuilding = rawArea;
           }
 
-          let cleanName = formatOwnerName(row.full_name, cleanBuilding, null);
+          let cleanName = formatOwnerName(rawName, cleanBuilding, null);
 
           let cleanPhoneDisplay = 'N/A';
           if (row.phone_normalized) {
@@ -529,41 +552,44 @@ export default function OwnerDirectory({ globalAgentId = '6', globalAgentName = 
           }
 
           return {
-            id: row.canonical_owner_id,
-            canonical_owner_id: row.canonical_owner_id,
+            id: canonicalId,
+            canonical_owner_id: canonicalId,
             sample_owner_id: row.sample_owner_id,
-            owner_id: row.sample_owner_id || row.canonical_owner_id,
-            lead_id: row.canonical_owner_id,
+            owner_id: row.sample_owner_id || canonicalId,
+            lead_id: canonicalId,
             name: cleanName,
-            raw_full_name: row.full_name,
+            raw_full_name: rawName,
             building: cleanBuilding,
-            area: row.primary_area ? String(row.primary_area).trim() : 'Dubai',
+            area: rawArea ? String(rawArea).trim() : 'Dubai',
             phone: cleanPhoneDisplay,
             phone_normalized: cleanPhoneDisplay !== 'N/A' ? cleanPhoneDisplay : null,
             email: 'N/A',
-            units: row.total_units || 1,
-            total_units: row.total_units || 1,
+            units: rawUnits,
+            total_units: rawUnits,
             unit_number: cleanUnit || null,
-            property_type: row.total_units > 1 ? `${row.total_units} Properties Portfolio` : (row.primary_property_type || 'Individual Asset'),
+            property_type: rawUnits > 1 ? `${rawUnits} Properties Portfolio` : (row.primary_property_type || 'Individual Asset'),
             primary_property_type: row.primary_property_type || null,
             bedrooms: row.bedrooms !== null && row.bedrooms !== undefined ? row.bedrooms : null,
             source_file: row.source_file || null,
+            vendor_source_file: row.source_file || null,
             registration_date: row.registration_date || null,
             property_category: 'Residential',
-            nationality: row.nationality || null,
-            emirates_id: row.emirates_id || null,
+            nationality: row.nationality_clean || row.nationality || null,
+            emirates_id: row.emirates_id_clean || row.emirates_id || null,
             passport_expiry: null,
             verified_purchase_price: row.total_portfolio_valuation || null,
             total_portfolio_valuation: row.total_portfolio_valuation || 0,
             ownership_type: row.ownership_type || 'OWNER',
-            match_criteria: row.match_criteria || 'SINGLE_DEED',
-            match_confidence: row.match_confidence || 'STANDARD',
+            entity_type: row.entity_type || 'INDIVIDUAL',
+            contact_timezone: row.contact_timezone || 'Asia/Dubai',
+            match_criteria: anchor,
+            match_confidence: anchor === 'EMIRATES_ID' ? 'HIGH' : (anchor === 'UNIQUE_MOBILE' ? 'MEDIUM' : 'STANDARD'),
             source: row.source_file ? row.source_file.replace('.xlsx', '') : 'Verified',
             bitrix_id: row.bitrix_id ? String(row.bitrix_id) : null,
             bitrix_status: row.bitrix_status || null,
             assigned_agent: row.assigned_agent || null,
             assigned_agent_id: row.assigned_agent_id || null,
-            portfolioValue: formatValuationShort(row.total_portfolio_valuation) || (row.total_units > 1 ? `${row.total_units} Units Portfolio` : 'Standard'),
+            portfolioValue: formatValuationShort(row.total_portfolio_valuation) || (rawUnits > 1 ? `${rawUnits} Units Portfolio` : 'Standard'),
             lastContact: row.bitrix_id ? 'In CRM' : 'Never'
           };
         });
@@ -599,54 +625,43 @@ export default function OwnerDirectory({ globalAgentId = '6', globalAgentName = 
       const targetAgent = availableAgents.find(a => String(a.id) === String(targetAgentId));
       const targetAgentName = agentNameOverride || lead.assigned_agent || (targetAgent ? targetAgent.name : globalAgentName);
 
-      let newBitrixId = null;
-      try {
-        const bRes = await axios.post('/api/push-to-bitrix.php', {
-          owner: lead,
-          agentId: targetAgentId,
-          agentName: targetAgentName
-        });
-        newBitrixId = bRes.data?.bitrix_id;
-      } catch (e1) {
-        // Fallback to Express backend or Bitrix webhook
-        try {
-          const bRes = await axios.post('/api/push-to-bitrix', {
-            owner: lead,
-            lead: lead,
-            agentId: targetAgentId,
-            agentName: targetAgentName
-          });
-          newBitrixId = bRes.data?.bitrix_id;
-        } catch (e2) {
-          const w_url = 'https://crm.asquared.ae/rest/6/se51vx22azw2dq1s/crm.lead.add.json';
-          const bRes = await axios.post(w_url, {
-            fields: { 
-              TITLE: `[${lead.lead_id}] ${lead.name} - ${lead.building} (${lead.units || 1} Units)`, 
-              NAME: lead.name, 
-              PHONE: lead.phone && lead.phone !== 'N/A' ? [{ VALUE: lead.phone, VALUE_TYPE: "WORK" }] : [], 
-              ASSIGNED_BY_ID: targetAgentId,
-              COMMENTS: `Owner ID: ${lead.lead_id}\nBuilding: ${lead.building}\nTotal Units: ${lead.units || 1}\nPortfolio Value: ${lead.portfolioValue || 'Standard'}\nAssigned Agent: ${targetAgentName}\nPushed via A-Squared Data Portal` 
-            }
-          });
-          newBitrixId = bRes.data?.result;
+      const w_url = 'https://crm.asquared.ae/rest/6/se51vx22azw2dq1s/crm.lead.add.json';
+      const bRes = await axios.post(w_url, {
+        fields: { 
+          TITLE: `[${lead.lead_id}] ${lead.name} - ${lead.building} (${lead.units || 1} Units)`, 
+          NAME: lead.name, 
+          PHONE: lead.phone && lead.phone !== 'N/A' ? [{ VALUE: lead.phone, VALUE_TYPE: "WORK" }] : [], 
+          ASSIGNED_BY_ID: targetAgentId,
+          COMMENTS: `Owner ID: ${lead.lead_id}\nBuilding: ${lead.building}\nTotal Units: ${lead.units || 1}\nPortfolio Value: ${lead.portfolioValue || 'Standard'}\nAssigned Agent: ${targetAgentName}\nPushed via A-Squared Data Portal` 
         }
-      }
+      });
+      const newBitrixId = bRes.data?.result;
+
       if (newBitrixId) {
-        await axios.patch(
-          `https://qgxgtavkovqklijfpnfl.supabase.co/rest/v1/owners_data?owner_id=eq.${encodeURIComponent(lead.id)}`,
-          {
-            bitrix_id: String(newBitrixId),
-            assigned_agent: targetAgentName,
-            assigned_agent_id: String(targetAgentId)
-          },
-          { 
-            headers: { 
-              apikey: SUPABASE_API_KEY, 
-              Authorization: `Bearer ${SUPABASE_API_KEY}`,
-              'Content-Type': 'application/json'
-            } 
-          }
-        );
+        const canonicalId = lead.canonical_owner_id || lead.id;
+        const crmPatch = {
+          bitrix_id: String(newBitrixId),
+          assigned_agent: targetAgentName,
+          assigned_agent_id: String(targetAgentId)
+        };
+        const sbHeaders = {
+          apikey: SUPABASE_API_KEY,
+          Authorization: `Bearer ${SUPABASE_API_KEY}`,
+          'Content-Type': 'application/json'
+        };
+
+        await Promise.all([
+          axios.patch(
+            `https://qgxgtavkovqklijfpnfl.supabase.co/rest/v1/verified_canonical_owners_v1?verified_canonical_id=eq.${encodeURIComponent(canonicalId)}`,
+            crmPatch,
+            { headers: sbHeaders }
+          ),
+          axios.patch(
+            `https://qgxgtavkovqklijfpnfl.supabase.co/rest/v1/verified_owners_data_v1?canonical_owner_id=eq.${encodeURIComponent(canonicalId)}`,
+            crmPatch,
+            { headers: sbHeaders }
+          )
+        ]);
 
         setOwners(prev => prev.map(o => o.id === lead.id ? {
           ...o,
@@ -654,6 +669,12 @@ export default function OwnerDirectory({ globalAgentId = '6', globalAgentName = 
           assigned_agent: targetAgentName,
           assigned_agent_id: String(targetAgentId)
         } : o));
+        setSelectedOwner(prev => prev && prev.id === lead.id ? {
+          ...prev,
+          bitrix_id: String(newBitrixId),
+          assigned_agent: targetAgentName,
+          assigned_agent_id: String(targetAgentId)
+        } : prev);
 
         setPushedIds(prev => new Set([...prev, lead.id]));
         return newBitrixId;
@@ -669,20 +690,29 @@ export default function OwnerDirectory({ globalAgentId = '6', globalAgentName = 
   const handleAssignAgent = async (e, lead, selectedAgent) => {
     if (e) e.stopPropagation();
     try {
-      await axios.patch(
-        `https://qgxgtavkovqklijfpnfl.supabase.co/rest/v1/owners_data?owner_id=eq.${encodeURIComponent(lead.id)}`,
-        {
-          assigned_agent: selectedAgent.name,
-          assigned_agent_id: String(selectedAgent.id)
-        },
-        { 
-          headers: { 
-            apikey: SUPABASE_API_KEY, 
-            Authorization: `Bearer ${SUPABASE_API_KEY}`,
-            'Content-Type': 'application/json'
-          } 
-        }
-      );
+      const canonicalId = lead.canonical_owner_id || lead.id;
+      const agentPatch = {
+        assigned_agent: selectedAgent.name,
+        assigned_agent_id: String(selectedAgent.id)
+      };
+      const sbHeaders = {
+        apikey: SUPABASE_API_KEY,
+        Authorization: `Bearer ${SUPABASE_API_KEY}`,
+        'Content-Type': 'application/json'
+      };
+
+      await Promise.all([
+        axios.patch(
+          `https://qgxgtavkovqklijfpnfl.supabase.co/rest/v1/verified_canonical_owners_v1?verified_canonical_id=eq.${encodeURIComponent(canonicalId)}`,
+          agentPatch,
+          { headers: sbHeaders }
+        ),
+        axios.patch(
+          `https://qgxgtavkovqklijfpnfl.supabase.co/rest/v1/verified_owners_data_v1?canonical_owner_id=eq.${encodeURIComponent(canonicalId)}`,
+          agentPatch,
+          { headers: sbHeaders }
+        )
+      ]);
 
       if (lead.bitrix_id) {
         await axios.post('https://crm.asquared.ae/rest/6/se51vx22azw2dq1s/crm.lead.update.json', {
