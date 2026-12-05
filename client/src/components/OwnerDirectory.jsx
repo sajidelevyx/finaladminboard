@@ -178,7 +178,8 @@ export default function OwnerDirectory({ globalAgentId = '6', globalAgentName = 
   const [classificationFilter, setClassificationFilter] = useState('Any'); // 'Any' | 'OWNER' | 'BUYER' | 'TENANT' | 'UNKNOWN'
   const [portfolioSizeFilter, setPortfolioSizeFilter] = useState('Any');   // 'Any' | 'Single Unit' | 'Multi-Unit (2+)' | 'Large Portfolio (5+)'
 
-  // ─── Unpopulated Entries Toggle (Default: false -> automatically shows only populated entries natively) ─
+  // ─── Quick Toolbar & Unpopulated Toggles ─────────────────────────────────
+  const [inCrmOnly, setInCrmOnly] = useState(false);
   const [showUnpopulated, setShowUnpopulated] = useState(false);
 
   // ─── Sort & View Mode ────────────────────────────────────────────────────
@@ -275,7 +276,7 @@ export default function OwnerDirectory({ globalAgentId = '6', globalAgentName = 
   const allBuildings = useMemo(() => ownerFiltersMetadata?.buildings || [], []);
   const allSources = useMemo(() => ownerFiltersMetadata?.sources || [], []);
 
-  // Active filters count (excluding primary populated toggle which has dedicated toolbar switch)
+  // Active filters count
   const activeFiltersCount = useMemo(() => {
     let count = 0;
     if (areaFilter !== 'Any') count++;
@@ -285,13 +286,17 @@ export default function OwnerDirectory({ globalAgentId = '6', globalAgentName = 
     if (sourceFileFilter !== 'Any') count++;
     if (dateFrom || dateTo) count++;
     if (agentFilter !== 'Any') count++;
+    if (phoneFilter !== 'Any') count++;
     if (classificationFilter !== 'Any') count++;
     if (portfolioSizeFilter !== 'Any') count++;
+    if (inCrmOnly) count++;
+    if (showUnpopulated) count++;
     return count;
   }, [
     areaFilter, buildingFilter, propertyTypeFilter, bedroomsFilter, 
     sourceFileFilter, dateFrom, dateTo, 
-    agentFilter, classificationFilter, portfolioSizeFilter
+    agentFilter, phoneFilter, classificationFilter, portfolioSizeFilter,
+    inCrmOnly, showUnpopulated
   ]);
 
   const clearFilters = () => {
@@ -303,8 +308,11 @@ export default function OwnerDirectory({ globalAgentId = '6', globalAgentName = 
     setDateFrom('');
     setDateTo('');
     setAgentFilter('Any');
+    setPhoneFilter('Any');
     setClassificationFilter('Any');
     setPortfolioSizeFilter('Any');
+    setInCrmOnly(false);
+    setShowUnpopulated(false);
     setCurrentPage(1);
   };
 
@@ -451,6 +459,11 @@ export default function OwnerDirectory({ globalAgentId = '6', globalAgentName = 
         }
       }
 
+      // 10b. Bitrix CRM Filter (In CRM)
+      if (inCrmOnly) {
+        url += '&bitrix_id=not.is.null';
+      }
+
       // 11. Populated Entries Enforcement & Phone Filter
       if (!showUnpopulated) {
         if (phoneFilter === 'No') {
@@ -496,10 +509,12 @@ export default function OwnerDirectory({ globalAgentId = '6', globalAgentName = 
         return;
       }
 
-      // Parse live exact count from Content-Range header (e.g. "0-49/785828")
+      // Parse live count from Content-Range, preferring exact count on short final pages
       const contentRange = response.headers['content-range'] || response.headers['Content-Range'];
       if (Array.isArray(response.data) && response.data.length === 0 && currentPage === 1) {
         setTotalCount(0);
+      } else if (Array.isArray(response.data) && response.data.length < itemsPerPage) {
+        setTotalCount(offset + response.data.length);
       } else if (contentRange) {
         const parts = String(contentRange).split('/');
         if (parts.length > 1) {
@@ -614,7 +629,7 @@ export default function OwnerDirectory({ globalAgentId = '6', globalAgentName = 
     currentPage, searchTerm, areaFilter, buildingFilter, propertyTypeFilter,
     bedroomsFilter, sourceFileFilter, dateFrom, dateTo,
     agentFilter, phoneFilter, classificationFilter, portfolioSizeFilter, sortBy,
-    showUnpopulated
+    inCrmOnly, showUnpopulated
   ]);
 
   // ─── Bitrix24 Integration Actions ────────────────────────────────────────
@@ -835,22 +850,22 @@ export default function OwnerDirectory({ globalAgentId = '6', globalAgentName = 
           <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2.5 border-t border-white/10">
             {/* Left: Quick Filters & Deep Filters */}
             <div className="flex items-center gap-2 flex-wrap">
-              {/* Show Unpopulated Records Toggle */}
+              {/* In CRM Filter Toggle */}
               <button
                 type="button"
                 onClick={() => {
-                  setShowUnpopulated(prev => !prev);
+                  setInCrmOnly(prev => !prev);
                   setCurrentPage(1);
                 }}
                 className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer shadow-sm ${
-                  showUnpopulated
-                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 ring-1 ring-amber-500/30'
+                  inCrmOnly
+                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/45 shadow-emerald-950/40 ring-1 ring-emerald-500/35'
                     : 'bg-white/[0.05] hover:bg-white/[0.1] text-slate-300 hover:text-white border-white/10'
                 }`}
-                title={showUnpopulated ? 'Hide unpopulated records and view only populated entries' : 'Show unpopulated and incomplete records in the rows as well'}
+                title="Show only owners already synced in Bitrix24 CRM"
               >
-                <Eye className="w-3.5 h-3.5 text-slate-400" />
-                <span>{showUnpopulated ? 'Showing Unpopulated' : 'Show Unpopulated'}</span>
+                <UserCheck className={`w-3.5 h-3.5 ${inCrmOnly ? 'text-emerald-300' : 'text-emerald-400'}`} />
+                <span>In CRM</span>
               </button>
 
               {/* Multi-Property Toggle */}
@@ -969,6 +984,13 @@ export default function OwnerDirectory({ globalAgentId = '6', globalAgentName = 
             )}
 
 
+            {phoneFilter !== 'Any' && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#122238] border border-[#b7a990]/30 text-[#e2e0cc] font-medium text-xs shadow-sm">
+                Phone: {phoneFilter}
+                <button onClick={() => { setPhoneFilter('Any'); setCurrentPage(1); }} className="hover:text-white cursor-pointer"><X className="w-3 h-3" /></button>
+              </span>
+            )}
+
             {classificationFilter !== 'Any' && (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#122238] border border-[#b7a990]/30 text-[#e2e0cc] font-medium text-xs shadow-sm">
                 Classification: {classificationFilter}
@@ -980,6 +1002,20 @@ export default function OwnerDirectory({ globalAgentId = '6', globalAgentName = 
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#122238] border border-[#b7a990]/30 text-[#e2e0cc] font-medium text-xs shadow-sm">
                 Portfolio: {portfolioSizeFilter}
                 <button onClick={() => { setPortfolioSizeFilter('Any'); setCurrentPage(1); }} className="hover:text-white cursor-pointer"><X className="w-3 h-3" /></button>
+              </span>
+            )}
+
+            {inCrmOnly && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-emerald-200 font-medium text-xs shadow-sm">
+                CRM: In CRM
+                <button onClick={() => { setInCrmOnly(false); setCurrentPage(1); }} className="hover:text-white cursor-pointer"><X className="w-3 h-3" /></button>
+              </span>
+            )}
+
+            {showUnpopulated && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/35 text-amber-200 font-medium text-xs shadow-sm">
+                Show Unpopulated: On
+                <button onClick={() => { setShowUnpopulated(false); setCurrentPage(1); }} className="hover:text-white cursor-pointer"><X className="w-3 h-3" /></button>
               </span>
             )}
 
@@ -1186,6 +1222,42 @@ export default function OwnerDirectory({ globalAgentId = '6', globalAgentName = 
                       <option value="Single Unit" className="bg-slate-900 text-white">Single Unit (1 Property)</option>
                       <option value="Multi-Unit (2+)" className="bg-slate-900 text-white">Multi-Unit (2+ Properties)</option>
                       <option value="Large Portfolio (5+)" className="bg-slate-900 text-white">VIP Portfolio (5+ Properties)</option>
+                    </select>
+                    <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/40 pointer-events-none" />
+                  </div>
+                </div>
+
+                {/* CRM Status */}
+                <div>
+                  <label className="text-xs font-semibold text-white/70 block mb-1.5">
+                    CRM Status
+                  </label>
+                  <div className="relative">
+                    <select
+                      value={inCrmOnly ? 'In CRM' : 'Any'}
+                      onChange={(e) => { setInCrmOnly(e.target.value === 'In CRM'); setCurrentPage(1); }}
+                      className="w-full bg-[#0b162c] hover:bg-[#0f1d3a] border border-white/15 focus:border-blue-500 rounded-xl px-3.5 py-2.5 text-sm font-medium text-white outline-none cursor-pointer transition-all appearance-none"
+                    >
+                      <option value="Any" className="bg-slate-900 text-white">Any</option>
+                      <option value="In CRM" className="bg-slate-900 text-white">In CRM Only (Bitrix24 Synced)</option>
+                    </select>
+                    <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/40 pointer-events-none" />
+                  </div>
+                </div>
+
+                {/* Show Unpopulated */}
+                <div>
+                  <label className="text-xs font-semibold text-white/70 block mb-1.5">
+                    Show Unpopulated
+                  </label>
+                  <div className="relative">
+                    <select
+                      value={showUnpopulated ? 'Show' : 'Hide'}
+                      onChange={(e) => { setShowUnpopulated(e.target.value === 'Show'); setCurrentPage(1); }}
+                      className="w-full bg-[#0b162c] hover:bg-[#0f1d3a] border border-white/15 focus:border-blue-500 rounded-xl px-3.5 py-2.5 text-sm font-medium text-white outline-none cursor-pointer transition-all appearance-none"
+                    >
+                      <option value="Hide" className="bg-slate-900 text-white">Hide Unpopulated (Populated Only)</option>
+                      <option value="Show" className="bg-slate-900 text-white">Show Unpopulated (All Records)</option>
                     </select>
                     <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/40 pointer-events-none" />
                   </div>
