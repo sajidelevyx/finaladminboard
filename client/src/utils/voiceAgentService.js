@@ -297,11 +297,15 @@ export async function triggerBackgroundVapiSync(dateStr) {
   try {
     const todayDubai = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(new Date());
     const target = dateStr || todayDubai;
-    const endpoints = [
-      `/dashboard/api_sync_vapi.php?date=${encodeURIComponent(target)}`,
-      `/api_sync_vapi.php?date=${encodeURIComponent(target)}`,
-      `https://dashboard.asquared.ae/dashboard/api_sync_vapi.php?date=${encodeURIComponent(target)}`
-    ];
+    const isLocalHost =
+      typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname);
+    const endpoints = isLocalHost
+      ? [`https://dashboard.asquared.ae/dashboard/api_sync_vapi.php?date=${encodeURIComponent(target)}`]
+      : [
+          `/dashboard/api_sync_vapi.php?date=${encodeURIComponent(target)}`,
+          `/api_sync_vapi.php?date=${encodeURIComponent(target)}`,
+          `https://dashboard.asquared.ae/dashboard/api_sync_vapi.php?date=${encodeURIComponent(target)}`
+        ];
     for (const ep of endpoints) {
       try {
         const res = await fetch(ep);

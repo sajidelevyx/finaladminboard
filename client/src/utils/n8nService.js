@@ -3,15 +3,22 @@
 
 export async function fetchN8nWorkflows(forceRefresh = false) {
   const queryParam = forceRefresh ? '?refresh=1&t=' + Date.now() : '?t=' + Date.now();
-  
-  const endpoints = [
-    './api_n8n.php' + queryParam,
-    '/dashboard/api_n8n.php' + queryParam,
-    'https://dashboard.asquared.ae/dashboard/api_n8n.php' + queryParam,
-    './n8n_telemetry.json',
-    '/dashboard/n8n_telemetry.json',
-    'https://dashboard.asquared.ae/dashboard/n8n_telemetry.json'
-  ];
+  const isLocalHost =
+    typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname);
+
+  const endpoints = isLocalHost
+    ? [
+        'https://dashboard.asquared.ae/dashboard/api_n8n.php' + queryParam,
+        'https://dashboard.asquared.ae/dashboard/n8n_telemetry.json',
+      ]
+    : [
+        './api_n8n.php' + queryParam,
+        '/dashboard/api_n8n.php' + queryParam,
+        'https://dashboard.asquared.ae/dashboard/api_n8n.php' + queryParam,
+        './n8n_telemetry.json',
+        '/dashboard/n8n_telemetry.json',
+        'https://dashboard.asquared.ae/dashboard/n8n_telemetry.json',
+      ];
 
   for (const url of endpoints) {
     try {

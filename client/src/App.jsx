@@ -447,11 +447,17 @@ export default function App() {
             <Suspense fallback={<TabLoadingSkeleton />}>
               {/* Tab Views */}
               {activeTab === 'overview' && isAllowed('overview') && (
-                <OverviewDashboard onNavigate={(tab) => {
-                  if (isAllowed(tab)) {
-                    setActiveTab(tab);
-                  }
-                }} />
+                <OverviewDashboard
+                  currentUser={currentUser}
+                  isImpersonating={impersonationState}
+                  onSelectListing={handleSelectListing}
+                  onOpenRaiseTicket={() => setIsRaiseTicketOpen(true)}
+                  onNavigate={(tab) => {
+                    if (isAllowed(tab)) {
+                      setActiveTab(tab);
+                    }
+                  }}
+                />
               )}
 
               {activeTab === 'owners' && isAllowed('owners') && (
