@@ -771,7 +771,7 @@ export default function OwnerDirectory({ globalAgentId = '6', globalAgentName = 
       </div>
 
       {/* ─── Main Search & Filtration Toolbar ──────────────────────────────── */}
-      <div className="ds-card p-3 sm:p-4 mb-4 select-none">
+      <div className="bg-[#0c1829]/55 backdrop-blur-xl border border-white/15 rounded-2xl p-3 sm:p-4 mb-4 select-none">
         
         {/* Top Controls Structure */}
         <div className="flex flex-col gap-3">
@@ -1291,17 +1291,17 @@ export default function OwnerDirectory({ globalAgentId = '6', globalAgentName = 
 
       {/* ─── Main Content Area: List Table View or Grid View ───────────────── */}
       {viewMode === 'list' ? (
-        <div className="flex-1 min-h-0 bg-[#0c1829]/50 backdrop-blur-xl border border-white/15 rounded-2xl shadow-xl shadow-black/40 relative flex flex-col overflow-hidden">
+        <div className="flex-1 min-h-0 bg-[#0c1829]/55 backdrop-blur-xl border border-white/15 rounded-2xl relative flex flex-col overflow-hidden">
           <div className="overflow-auto flex-1 min-h-0 custom-scrollbar">
-            <table className="w-full text-left border-collapse text-[13.5px]">
-              <thead className="bg-[#071322]/80 border-b border-white/10 text-xs uppercase tracking-wider text-[#b7a990] sticky top-0 z-20 shadow-md shadow-black/40 backdrop-blur-xl">
+            <table className="w-full table-fixed text-left border-collapse text-[13.5px]">
+              <thead className="bg-[#071322]/85 border-b border-white/10 text-[11px] font-bold uppercase tracking-[0.08em] text-[#b7a990] sticky top-0 z-20 backdrop-blur-xl">
                 <tr>
-                  <th className="w-[28%] px-6 py-3 font-semibold text-left bg-[#071322]/80 backdrop-blur-xl align-middle">Owner &amp; Portfolio</th>
-                  <th className="w-[18%] px-6 py-3 font-semibold text-left bg-[#071322]/80 backdrop-blur-xl align-middle">Phone</th>
-                  <th className="w-[22%] px-6 py-3 font-semibold text-left bg-[#071322]/80 backdrop-blur-xl align-middle">Primary Asset &amp; Valuation</th>
-                  <th className="w-[13%] px-6 py-3 font-semibold text-left bg-[#071322]/80 backdrop-blur-xl align-middle">Assigned Agent</th>
-                  <th className="w-[11%] px-6 py-3 font-semibold text-left bg-[#071322]/80 backdrop-blur-xl align-middle">CRM Lead &amp; Status</th>
-                  <th className="w-[8%] px-6 py-3 font-semibold text-right bg-[#071322]/80 backdrop-blur-xl align-middle">Classification</th>
+                  <th className="w-[27%] px-4 lg:px-5 py-3.5 text-left align-middle whitespace-nowrap">Owner</th>
+                  <th className="w-[17%] px-4 lg:px-5 py-3.5 text-left align-middle whitespace-nowrap">Phone</th>
+                  <th className="w-[23%] px-4 lg:px-5 py-3.5 text-left align-middle whitespace-nowrap">Property</th>
+                  <th className="w-[13%] px-4 lg:px-5 py-3.5 text-left align-middle whitespace-nowrap">Agent</th>
+                  <th className="w-[11%] px-4 lg:px-5 py-3.5 text-left align-middle whitespace-nowrap">CRM Lead</th>
+                  <th className="w-[9%] px-4 lg:px-5 py-3.5 text-right align-middle whitespace-nowrap">Role</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#1b2b3d]">
@@ -1319,8 +1319,8 @@ export default function OwnerDirectory({ globalAgentId = '6', globalAgentName = 
                       className="hover:bg-[#102035] transition-colors group cursor-pointer border-b border-[#1b2b3d]/60 last:border-b-0" 
                       onClick={() => setSelectedOwner(owner)}
                     >
-                      {/* 1. Owner & Portfolio */}
-                      <td className="px-6 py-3.5 font-medium text-white align-middle">
+                      {/* 1. Owner */}
+                      <td className="px-4 lg:px-5 py-3.5 font-medium text-white align-middle">
                         <div className="flex items-center gap-3">
                           <div className="w-8 h-8 rounded-full bg-blue-500/15 border border-blue-500/25 flex items-center justify-center text-blue-300 font-bold text-xs shrink-0 shadow-sm">
                             {owner.name ? (String(owner.name).match(/[a-zA-Z0-9]/) || ['O'])[0].toUpperCase() : 'O'}
@@ -1341,10 +1341,10 @@ export default function OwnerDirectory({ globalAgentId = '6', globalAgentName = 
                       </td>
 
                       {/* 2. Phone */}
-                      <td className="px-6 py-3.5 align-middle">
-                        <div className="flex items-center gap-1.5 text-white/90 text-xs">
+                      <td className="px-4 lg:px-5 py-3.5 align-middle">
+                        <div className="flex items-center gap-1.5 text-white/90 text-xs min-w-0">
                           <Phone className="w-3.5 h-3.5 text-white/40 shrink-0" />
-                          <span className="font-sans tabular-nums tracking-tight text-[12.5px]">{owner.phone}</span>
+                          <span className="font-sans tabular-nums tracking-tight text-[12.5px] truncate">{owner.phone}</span>
                           {owner.phone && owner.phone !== 'N/A' && !owner.phone.startsWith('+9714') && !owner.phone.startsWith('04') && (
                             <a
                               href={`https://wa.me/${String(owner.phone).replace(/\D/g, '')}`}
@@ -1360,9 +1360,9 @@ export default function OwnerDirectory({ globalAgentId = '6', globalAgentName = 
                         </div>
                       </td>
 
-                      {/* 3. Primary Asset & Valuation */}
-                      <td className="px-6 py-3.5 align-middle">
-                        <div className="flex flex-col justify-center space-y-0.5 text-xs">
+                      {/* 3. Property */}
+                      <td className="px-4 lg:px-5 py-3.5 align-middle">
+                        <div className="flex flex-col justify-center space-y-0.5 text-xs min-w-0">
                           <button
                             type="button"
                             onClick={(e) => {
@@ -1370,11 +1370,11 @@ export default function OwnerDirectory({ globalAgentId = '6', globalAgentName = 
                               const targetB = owner.building && owner.building !== 'Dubai' ? owner.building : (owner.area || 'Dubai');
                               window.location.hash = `#buildings?tower=${encodeURIComponent(targetB)}`;
                             }}
-                            className="font-medium text-white/95 hover:text-blue-400 flex items-center gap-1.5 transition-colors group/bldg cursor-pointer text-left text-[13px]"
+                            className="font-medium text-white/95 hover:text-blue-400 flex items-center gap-1.5 transition-colors group/bldg cursor-pointer text-left text-[13px] min-w-0 max-w-full"
                             title={`View ${owner.building} in Building 360`}
                           >
                             <Building2 className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-                            <span className="truncate max-w-[190px] font-medium">{owner.building}</span>
+                            <span className="truncate font-medium">{owner.building}</span>
                             <ExternalLink className="w-2.5 h-2.5 text-white/30 group-hover/bldg:text-blue-400 transition-colors shrink-0" />
                           </button>
                           <div className="flex items-center gap-1.5 text-slate-400 text-[11px] truncate">
@@ -1392,14 +1392,14 @@ export default function OwnerDirectory({ globalAgentId = '6', globalAgentName = 
                         </div>
                       </td>
 
-                      {/* 4. Assigned Agent */}
-                      <td className="px-6 py-3.5 align-middle">
+                      {/* 4. Agent */}
+                      <td className="px-4 lg:px-5 py-3.5 align-middle">
                         {owner.assigned_agent ? (
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
                             <div className="w-6 h-6 rounded-full bg-blue-500/15 border border-blue-500/25 flex items-center justify-center text-blue-300 font-bold text-[10px] shrink-0">
                               {owner.assigned_agent.charAt(0)}
                             </div>
-                            <span className="text-xs font-semibold text-white/90 truncate max-w-[140px]">
+                            <span className="text-xs font-semibold text-white/90 truncate">
                               {owner.assigned_agent}
                             </span>
                           </div>
@@ -1410,8 +1410,8 @@ export default function OwnerDirectory({ globalAgentId = '6', globalAgentName = 
                         )}
                       </td>
 
-                      {/* 5. Bitrix ID / Status */}
-                      <td className="px-6 py-3.5 align-middle">
+                      {/* 5. CRM Lead */}
+                      <td className="px-4 lg:px-5 py-3.5 align-middle">
                         {owner.bitrix_status ? (
                           <div className="flex flex-col justify-center gap-0.5">
                             <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-semibold w-fit">
@@ -1446,8 +1446,8 @@ export default function OwnerDirectory({ globalAgentId = '6', globalAgentName = 
                         )}
                       </td>
 
-                      {/* 6. Classification */}
-                      <td className="px-6 py-3.5 text-right align-middle">
+                      {/* 6. Role */}
+                      <td className="px-4 lg:px-5 py-3.5 text-right align-middle">
                         <span className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold ${
                           owner.ownership_type === 'OWNER'
                             ? 'bg-blue-500/15 border border-blue-500/30 text-blue-300'
@@ -1558,7 +1558,7 @@ export default function OwnerDirectory({ globalAgentId = '6', globalAgentName = 
         </div>
       ) : (
         /* ─── Grid (Cards) View ────────────────────────────────────────────── */
-        <div className="flex-1 min-h-0 ds-card relative flex flex-col overflow-hidden p-4">
+        <div className="flex-1 min-h-0 bg-[#0c1829]/55 backdrop-blur-xl border border-white/15 rounded-2xl relative flex flex-col overflow-hidden p-4">
           <div className="overflow-auto flex-1 min-h-0 custom-scrollbar">
             {loading ? (
               <div className="text-center py-16 text-slate-400">Loading owner cards...</div>
