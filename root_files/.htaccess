@@ -1,4 +1,5 @@
-DirectoryIndex index.php index.html
+Options -MultiViews
+DirectoryIndex index.html
 
 <IfModule mod_deflate.c>
   AddOutputFilterByType DEFLATE application/javascript
@@ -36,6 +37,12 @@ DirectoryIndex index.php index.html
   RewriteCond %{REQUEST_FILENAME} -d
   RewriteRule ^ - [L]
 
+  # Alias legacy /dashboard/*.php and /dashboard/api/*.php paths directly to root handlers
+  RewriteRule ^dashboard/(api/.*\.php)$ $1 [L,QSA]
+  RewriteRule ^dashboard/(api_[^/]+\.php)$ $1 [L,QSA]
+  RewriteRule ^dashboard/(generate-copy\.php)$ $1 [L,QSA]
+  RewriteRule ^dashboard/(parse-documents\.php)$ $1 [L,QSA]
+
   # AI Engine Endpoints
   RewriteRule ^api/ai/enhance/?$ api_ai_enhancer.php [L,QSA]
   RewriteRule ^dashboard/api/ai/enhance/?$ api_ai_enhancer.php [L,QSA]
@@ -65,8 +72,7 @@ DirectoryIndex index.php index.html
   RewriteRule ^api/push-to-bitrix/?$ api/push-to-bitrix.php [L,QSA]
   RewriteRule ^dashboard/api/push-to-bitrix/?$ api/push-to-bitrix.php [L,QSA]
 
-  # Clean Single Page Application (SPA) routing fallback
-  RewriteRule ^(overview|leads|datacleaning|listing|new|detail|owners|buildings|voice|voiceagent|agent|search|team|roles|settings|workflows)/?$ index.html [L,QSA]
+  # Fallback to local index.html for Single Page Application routing (including /tickets)
   RewriteRule ^ index.html [L]
 </IfModule>
 
