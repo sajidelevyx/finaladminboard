@@ -72,6 +72,15 @@ export const AGENTS_CONFIG = {
 
 export const AGENT_IDS = Object.keys(AGENTS_CONFIG);
 
+// Historical / secondary assistant IDs that map to named AI specialists in call attribution
+const ASSISTANT_NAME_ALIASES = {
+  'e607b96c-b152-42d3-bf78-24dddb7a2d78': 'Maya',
+};
+
+function resolveAssistantName(assistantId) {
+  return AGENTS_CONFIG[assistantId]?.name || ASSISTANT_NAME_ALIASES[assistantId] || 'AI Agent';
+}
+
 // Helper to check if a call resulted in a qualified lead
 // Uses CRM voice_call_status ('awaiting availability') as primary signal,
 // supplemented by positive/negative note analysis for accurate qualification.
@@ -545,11 +554,10 @@ export async function fetchVoiceAgent360(assistantId, filterParams, page = 1, pa
   };
 }
 
-// Fetch Live Immediate Activities from Supabase vapi_call_logs joined with owner_intelligence_leads
-// Helper to extract known tower names if database record doesn't have it or has a placeholder
-function extractBuildingContext(dbBuilding, dbArea, note, summary) {
-  const combined = `${note || ''} ${summary || ''}`.toLowerCase();
-  
+// Helper to extract known tower names or spoken location from call summary / DB fields
+function extractBuildingContext(dbBuilding, dbArea, summary) {
+  const combined = (summary || '').toLowerCase();
+
   if (combined.includes('act 1 act 2') || combined.includes('act one act two')) {
     return { building: 'Act One Act Two Tower 1', area: 'Burj Khalifa' };
   }
@@ -565,7 +573,7 @@ function extractBuildingContext(dbBuilding, dbArea, note, summary) {
   if (combined.includes('cordoba palace')) {
     return { building: 'Cordoba Palace', area: 'Cordoba Palace' };
   }
-  if (combined.includes('29 blvd')) {
+  if (combined.includes('29 blvd') || combined.includes('29 boulevard')) {
     return { building: '29 Boulevard Tower 1', area: 'Burj Khalifa' };
   }
   if (combined.includes('upper crest')) {
@@ -587,14 +595,126 @@ function extractBuildingContext(dbBuilding, dbArea, note, summary) {
     return { building: 'Starz Tower 2', area: 'Al Furjan' };
   }
 
-  const b = dbBuilding && dbBuilding.length > 2 && !/^\d+$/.test(dbBuilding) ? dbBuilding : 'Dubai Prime Property';
+  const locFromSummary = (() => {
+    const m = (summary || '').match(/(?:apartment|apartments|unit|units|property|villa|townhouse|bedroom[s]?)\s+(?:at|in|on)\s+([A-Z0-9][A-Za-z0-9\s&'-]{1,30}?(?:,\s*[A-Z][A-Za-z0-9\s&'-]{1,25}?)?)(?=\s+(?:for|with|asking|priced|valued|to|and)\b|\s*[.,]|$)/);
+    if (!m || !m[1]) return null;
+    const extracted = m[1].trim().replace(/,\s*$/, '');
+    const parts = extracted.split(',').map((s) => s.trim()).filter(Boolean);
+    return {
+      building: parts[0] || extracted,
+      area: parts[1] || 'Dubai'
+    };
+  })();
+
+  const cleanDbBuilding = (dbBuilding || '').trim();
+  const isGenericBuilding = !cleanDbBuilding || cleanDbBuilding.length <= 2 || /^\d+$/.test(cleanDbBuilding) || ['dubai', 'abu dhabi', 'uae'].includes(cleanDbBuilding.toLowerCase());
+  const dbMentionedInSummary = !isGenericBuilding && combined.replace(/[^a-z0-9]/g, '').includes(cleanDbBuilding.toLowerCase().replace(/[^a-z0-9]/g, ''));
+
+  if (!isGenericBuilding && (dbMentionedInSummary || !locFromSummary)) {
+    const cleanDbArea = (dbArea || '').trim();
+    const area = cleanDbArea.length > 2 && !/^\d+$/.test(cleanDbArea) ? cleanDbArea : 'Dubai';
+    return { building: cleanDbBuilding, area, matchedSummary: dbMentionedInSummary };
+  }
+
+  if (locFromSummary) {
+    return { ...locFromSummary, matchedSummary: false };
+  }
+
   const a = dbArea && dbArea.length > 2 && !/^\d+$/.test(dbArea) ? dbArea : 'Dubai';
-  return { building: b, area: a };
+  return { building: 'Dubai Property', area: a, matchedSummary: false };
 }
 
+function matchOwnerRecord(ownerList, customerName, summaryText) {
+  if (!Array.isArray(ownerList) || ownerList.length === 0) return {};
+
+  const tokens = (customerName || '')
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((t) => t.length >= 3);
+
+  let candidates = ownerList;
+  if (tokens.length > 0) {
+    const nameMatches = ownerList.filter((o) => {
+      const fullLower = (o.full_name || '').toLowerCase();
+      return fullLower && tokens.some((tok) => fullLower.includes(tok));
+    });
+    if (nameMatches.length === 0) {
+      // Do not attach an unrelated owner record when phone numbers are shared
+      return {};
+    }
+    candidates = nameMatches;
+  }
+
+  const cleanSummary = (summaryText || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const summaryRaw = (summaryText || '').toLowerCase();
+
+  return (
+    candidates.find((o) => {
+      const b = (o.building_name || '').trim();
+      if (!b || b.length <= 2 || b.toLowerCase() === 'dubai') return false;
+      return cleanSummary.includes(b.toLowerCase().replace(/[^a-z0-9]/g, ''));
+    }) ||
+    candidates.find((o) => o.unit_number && summaryRaw.includes(String(o.unit_number).toLowerCase())) ||
+    candidates.find((o) => o.building_name && !['dubai', 'abu dhabi'].includes(o.building_name.trim().toLowerCase())) ||
+    candidates[0] ||
+    {}
+  );
+}
+
+function extractSpokenName(summary) {
+  const match = (summary || '').match(/The owner,\s+([A-Z][a-zA-Z'-]{2,24}),/);
+  return match ? match[1].trim() : '';
+}
+
+function formatSummaryExcerpt(summary) {
+  const clean = (summary || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return 'Owner expressed interest during AI Voice call. Follow-up required.';
+  if (clean.length <= 210) return clean;
+
+  const slice = clean.slice(0, 210);
+  const lastPeriod = slice.lastIndexOf('. ');
+  if (lastPeriod >= 90) {
+    return slice.slice(0, lastPeriod + 1);
+  }
+  const lastSpace = slice.lastIndexOf(' ');
+  return `${lastSpace > 0 ? slice.slice(0, lastSpace) : slice}...`;
+}
+
+const IMMEDIATE_NEGATIVE_SUMMARY_PHRASES = [
+  'not interested',
+  'no interest',
+  'not open to selling or',
+  'not open to selling at',
+  'disinterest',
+  'declined a follow-up',
+  'declined a call',
+  'refused to proceed',
+  'cease further contact',
+  'no immediate next action',
+  'no further action is required',
+  'not successfully reached',
+  'no verbal response',
+  'could not be determined',
+  'could not be ascertained',
+  'remains unknown',
+  'language barrier',
+  'did not state their interest',
+  'failed to identify',
+  'denied owning',
+  'wrong number',
+  'voicemail',
+  'not reached directly',
+  'complaint',
+  'removed from',
+  'do not call',
+  'already sold their property',
+  'no longer interested',
+  'no longer owns',
+  'ended abruptly before'
+];
+
 // Fetch Live Actionable Hot Leads from Supabase vapi_call_logs joined with owner_intelligence_leads
-// Strictly filters for leads who are interested, ready to buy or sell/rent, and require human broker intervention
-// Guarantees only hot leads where NO action has been performed yet
+// Strictly filters for genuinely answered AI Voice calls where the summary confirms intent and next action
 export async function fetchImmediateActivities() {
   const headers = {
     'apikey': SUPABASE_KEY,
@@ -614,18 +734,21 @@ export async function fetchImmediateActivities() {
       console.warn('Could not read completed_action_leads from localStorage:', e);
     }
 
-    // 1. Fetch calls with awaiting availability status OR high-intent keywords OR rich summaries
-    const [statusRes, summaryRes] = await Promise.all([
-      fetch(`${SUPABASE_BASE_URL}/vapi_call_logs?or=(voice_call_status.ilike.*Awaiting*,note.ilike.*positive*,note.ilike.*wants to*,note.ilike.*interested*)&order=created_at.desc&limit=100`, { headers }),
-      fetch(`${SUPABASE_BASE_URL}/vapi_call_logs?summary=not.is.null&order=created_at.desc&limit=50`, { headers })
+    // 1. Fetch genuinely answered calls (>= 20s, human conversation ended) with verified AI call summaries
+    const answeredFilter = 'status=in.(customer-ended-call,assistant-ended-call)&duration_seconds=gte.20&summary=not.is.null';
+    const intentOrFilter = 'or=(summary.ilike.*confirmed interest*,summary.ilike.*open to selling*,summary.ilike.*open to rent*,summary.ilike.*open to both*,summary.ilike.*interested in selling*,summary.ilike.*interested in renting*,summary.ilike.*interested in leasing*,summary.ilike.*wants to sell*,summary.ilike.*wants to rent*,voice_call_status.ilike.*Awaiting*)';
+
+    const [intentRes, recentAnsweredRes] = await Promise.all([
+      fetch(`${SUPABASE_BASE_URL}/vapi_call_logs?${answeredFilter}&${intentOrFilter}&order=created_at.desc&limit=100`, { headers }),
+      fetch(`${SUPABASE_BASE_URL}/vapi_call_logs?${answeredFilter}&order=created_at.desc&limit=100`, { headers })
     ]);
 
-    const statusCalls = statusRes.ok ? await statusRes.json() : [];
-    const summaryCalls = summaryRes.ok ? await summaryRes.json() : [];
+    const intentCalls = intentRes.ok ? await intentRes.json() : [];
+    const recentAnsweredCalls = recentAnsweredRes.ok ? await recentAnsweredRes.json() : [];
 
     const seenIds = new Set();
     const rawList = [];
-    for (const c of [...statusCalls, ...summaryCalls]) {
+    for (const c of [...intentCalls, ...recentAnsweredCalls]) {
       if (!seenIds.has(c.id)) {
         seenIds.add(c.id);
         rawList.push(c);
@@ -634,103 +757,102 @@ export async function fetchImmediateActivities() {
 
     rawList.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 
-    // 2. Strict Qualification: only leads interested/ready to buy/sell/rent + requiring human intervention
+    // 2. Strict Call-Level Qualification: answered human call + summary-verified intent + intervention required
     const qualifiedCalls = [];
     const seenPhones = new Set();
 
     for (const c of rawList) {
-      // Exclude if already marked as completed locally
       if (localCompletedSet.has(c.id)) {
         continue;
       }
 
-      const note = (c.note || '').trim();
+      if (!isCallAnswered(c) || (Number(c.duration_seconds) || 0) < 20) {
+        continue;
+      }
+
       const summary = (c.summary || '').trim();
       const vStatus = (c.voice_call_status || '').trim();
-      const combined = `${note} ${summary} ${vStatus}`.toLowerCase();
+      const summaryLower = summary.toLowerCase();
+      const vStatusLower = vStatus.toLowerCase();
 
-      // Exclude if completed in database / already actioned by broker
+      if (summary.length < 25) {
+        continue;
+      }
+
+      // Exclude if marked completed / no-action / unreached in CRM status
       if (
-        vStatus.toLowerCase().includes('completed') ||
-        vStatus.toLowerCase().includes('broker handled') ||
-        vStatus.toLowerCase().includes('action completed') ||
-        combined.includes('action completed') ||
-        combined.includes('broker handled')
+        vStatusLower.includes('completed') ||
+        vStatusLower.includes('broker handled') ||
+        vStatusLower.includes('action completed') ||
+        vStatusLower.includes('no action') ||
+        vStatusLower.includes('did_not_answer')
       ) {
         continue;
       }
 
-      // Automated Removal Algorithm:
-      // Exclude if a subsequent answered call to this owner already exists (i.e. already followed up)
-      const hasSubsequentCall = rawList.some(other =>
-        other.id !== c.id &&
-        other.customer_phone &&
-        other.customer_phone === c.customer_phone &&
-        new Date(other.created_at) > new Date(c.created_at) &&
-        (Number(other.duration_seconds) || 0) >= 10
-      );
-      if (hasSubsequentCall) {
+      // Skip if a newer substantive answered conversation already superseded this call
+      const hasSubsequentAnsweredCall = rawList.some((other) => {
+        if (other.id === c.id || !other.customer_phone || other.customer_phone !== c.customer_phone) {
+          return false;
+        }
+        if (new Date(other.created_at) <= new Date(c.created_at)) {
+          return false;
+        }
+        if (!isCallAnswered(other) || (Number(other.duration_seconds) || 0) < 35) {
+          return false;
+        }
+        const otherSum = (other.summary || '').toLowerCase();
+        return !otherSum.includes('not successfully reached') && !otherSum.includes('no verbal response');
+      });
+      if (hasSubsequentAnsweredCall) {
         continue;
       }
 
-      // Exclude all cold, unreached, or negative outcomes
-      if (
-        combined.includes('not ready') ||
-        combined.includes('not interested') ||
-        combined.includes('declined') ||
-        combined.includes('wrong number') ||
-        combined.includes('voicemail') ||
-        combined.includes('dnp') ||
-        combined.includes('no live person') ||
-        combined.includes('hung up') ||
-        combined.includes('ended abruptly') ||
-        combined.includes('no action') ||
-        combined.includes('silence before') ||
-        combined.includes('never heard') ||
-        combined.includes('not a') ||
-        vStatus.includes('no action') ||
-        vStatus.includes('did_not_answer')
-      ) {
+      // Reject negative, unreached, language-barrier, or no-action outcomes based on actual call summary
+      if (IMMEDIATE_NEGATIVE_SUMMARY_PHRASES.some((phrase) => summaryLower.includes(phrase))) {
         continue;
       }
 
-      // Must have high transaction intent (ready to buy, sell, or rent)
+      // Confirm actual sale/rental intent strictly from this call's AI summary (not stale contact notes)
       const hasIntent = (
-        combined.includes('wants to sell') ||
-        combined.includes('wants to rent') ||
-        combined.includes('renting it out') ||
-        combined.includes('interested in renting') ||
-        combined.includes('interested in selling') ||
-        combined.includes('open to selling') ||
-        combined.includes('open to rent') ||
-        combined.includes('open to offer') ||
-        combined.includes('for sale') ||
-        combined.includes('for rent') ||
-        combined.includes('buying multiple') ||
-        combined.includes('ready to buy') ||
-        combined.includes('ready to sell') ||
-        (combined.includes('positive') && (combined.includes('studio') || combined.includes('unit') || combined.includes('bed') || combined.includes('sell') || combined.includes('rent')))
+        summaryLower.includes('confirmed interest') ||
+        summaryLower.includes('confirmed they are open to') ||
+        summaryLower.includes('indicated they are open to') ||
+        summaryLower.includes('interested in selling') ||
+        summaryLower.includes('interested in renting') ||
+        summaryLower.includes('interested in leasing') ||
+        summaryLower.includes('open to selling') ||
+        summaryLower.includes('open to renting') ||
+        summaryLower.includes('open to leasing') ||
+        summaryLower.includes('open to both selling') ||
+        summaryLower.includes('open to offer') ||
+        summaryLower.includes('wants to sell') ||
+        summaryLower.includes('wants to rent') ||
+        summaryLower.includes('renting it out') ||
+        summaryLower.includes('ready to buy') ||
+        summaryLower.includes('ready to sell')
       );
 
-      // Must require direct human broker intervention
+      // Confirm broker follow-up / human intervention is needed
       const needsIntervention = (
-        combined.includes('callback') ||
-        combined.includes('call back') ||
-        combined.includes('whatsapp') ||
-        combined.includes('meeting') ||
-        combined.includes('advisor') ||
-        combined.includes('consultant') ||
-        combined.includes('send') ||
-        combined.includes('expects') ||
-        combined.includes('vacant') ||
-        combined.includes('available') ||
-        combined.includes('price') ||
-        combined.includes('valuation') ||
-        combined.includes('offer')
+        summaryLower.includes('senior consultant') ||
+        summaryLower.includes('consultant') ||
+        summaryLower.includes('callback') ||
+        summaryLower.includes('call back') ||
+        summaryLower.includes('follow up') ||
+        summaryLower.includes('follow-up') ||
+        summaryLower.includes('whatsapp') ||
+        summaryLower.includes('meeting') ||
+        summaryLower.includes('advisor') ||
+        summaryLower.includes('call the owner') ||
+        summaryLower.includes('call him') ||
+        summaryLower.includes('call her') ||
+        summaryLower.includes('contact the owner') ||
+        summaryLower.includes('reach out') ||
+        summaryLower.includes('scheduled to call')
       );
 
       if (hasIntent && needsIntervention) {
-        // Deduplicate so the same phone never appears twice (keeps the latest call)
         const phoneKey = c.customer_phone || c.id;
         if (!seenPhones.has(phoneKey)) {
           seenPhones.add(phoneKey);
@@ -741,7 +863,7 @@ export async function fetchImmediateActivities() {
 
     if (qualifiedCalls.length === 0) return [];
 
-    // Limit to top 6 most actionable hot leads where no action has been performed yet
+    // Limit to top 6 most actionable hot leads
     const topCalls = qualifiedCalls.slice(0, 6);
 
     // 3. Fetch owner intelligence details for matching customer phone numbers
@@ -770,81 +892,60 @@ export async function fetchImmediateActivities() {
       }
     }
 
-    // 4. Format into actionable hot lead cards where no action has been performed yet
+    // 4. Format into actionable hot lead cards grounded strictly in the answered call
     return topCalls.map((c) => {
       const ownerList = ownersMap[c.customer_phone] || [];
-      const callText = `${c.note || ''} ${c.summary || ''}`.toLowerCase();
+      const owner = matchOwnerRecord(ownerList, c.customer_name, c.summary);
 
-      // Intelligently select the specific property mentioned in the conversation
-      let owner = ownerList.find(o => {
-        if (!o.building_name || o.building_name.length <= 2) return false;
-        const bClean = o.building_name.toLowerCase().replace(/[^a-z0-9]/g, '');
-        const cClean = callText.replace(/[^a-z0-9]/g, '');
-        return cClean.includes(bClean);
-      }) || ownerList.find(o => o.unit_number && callText.includes(String(o.unit_number).toLowerCase()))
-         || ownerList[0] || {};
-
-      const agentConfig = AGENTS_CONFIG[c.assistantId];
-      const agentName = agentConfig ? agentConfig.name : 'Sarah';
+      const agentName = resolveAssistantName(c.assistantId);
       const durSec = Number(c.duration_seconds) || 0;
       const durStr = durSec > 0 ? formatDuration(durSec) : '';
 
-      const ctx = extractBuildingContext(owner.building_name, owner.master_area, c.note, c.summary);
+      const ctx = extractBuildingContext(owner.building_name, owner.master_area, c.summary);
       const buildingName = ctx.building;
-      const masterArea = owner.master_area && !/^\d+$/.test(owner.master_area) ? owner.master_area : ctx.area;
-      const unitNumber = owner.unit_number && !owner.unit_number.includes('Joy') && owner.unit_number !== '1' ? owner.unit_number : '';
-      const ownerName = owner.full_name || c.customer_name || 'Property Owner';
+      const masterArea = ctx.area;
+      const sameDbProperty = owner.building_name && buildingName.toLowerCase() === owner.building_name.trim().toLowerCase();
+      const unitNumber = sameDbProperty && owner.unit_number && !String(owner.unit_number).includes('Joy') && String(owner.unit_number) !== '1' ? owner.unit_number : '';
+      const ownerName = c.customer_name || owner.full_name || extractSpokenName(c.summary) || 'Property Owner';
 
-      // Title & Subtitle
       const title = `${buildingName}${unitNumber ? ` · Unit ${unitNumber}` : ''}`;
       const subtitle = `${ownerName} · ${masterArea}`;
 
-      // Detect human intervention required
-      const noteLower = (c.note || '').toLowerCase();
       const summaryLower = (c.summary || '').toLowerCase();
-      const combined = `${noteLower} ${summaryLower}`;
+      const mentionsSell = /\bsell(?:ing)?\b|\bsale\b/.test(summaryLower);
+      const mentionsRent = /\brent(?:ing|al)?\b|\bleas(?:e|ing)?\b/.test(summaryLower);
 
       let badge = 'Action Required';
       let badgeStyle = 'bg-amber-500/15 text-amber-300 border-amber-500/30';
       let actionType = 'Follow-up';
 
-      if (combined.includes('whatsapp')) {
+      if (summaryLower.includes('whatsapp')) {
         badge = 'WhatsApp Follow-Up';
         badgeStyle = 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
         actionType = 'WhatsApp';
-      } else if (combined.includes('callback') || combined.includes('call back') || combined.includes('hour')) {
-        badge = 'Urgent Callback';
-        badgeStyle = 'bg-amber-500/15 text-amber-300 border-amber-500/30';
-        actionType = 'Callback';
-      } else if (noteLower.includes('wants to sell') || noteLower.includes('for 2m') || noteLower.includes('for 3m') || noteLower.includes('for 7m') || noteLower.includes('cash') || noteLower.includes('open to offer')) {
-        badge = 'Ready to Sell';
-        badgeStyle = 'bg-rose-500/15 text-rose-300 border-rose-500/30';
-        actionType = 'Sale Mandate';
-      } else if (noteLower.includes('rent') || noteLower.includes('renting')) {
-        badge = 'Ready to Rent';
-        badgeStyle = 'bg-teal-500/15 text-teal-300 border-teal-500/30';
-        actionType = 'Rent Mandate';
-      } else if (combined.includes('meeting')) {
+      } else if (summaryLower.includes('meeting')) {
         badge = 'Meeting Requested';
         badgeStyle = 'bg-purple-500/15 text-purple-300 border-purple-500/30';
         actionType = 'Meeting';
-      } else if (combined.includes('sell')) {
+      } else if (/\bcallback\b|\bcall back\b|scheduled to call|\bafter \d/.test(summaryLower)) {
+        badge = 'Urgent Callback';
+        badgeStyle = 'bg-amber-500/15 text-amber-300 border-amber-500/30';
+        actionType = 'Callback';
+      } else if (mentionsSell && mentionsRent) {
+        badge = 'Open to Sell / Rent';
+        badgeStyle = 'bg-sky-500/15 text-sky-300 border-sky-500/30';
+        actionType = 'Sale / Rent Mandate';
+      } else if (mentionsSell) {
         badge = 'Ready to Sell';
         badgeStyle = 'bg-rose-500/15 text-rose-300 border-rose-500/30';
         actionType = 'Sale Mandate';
+      } else if (mentionsRent) {
+        badge = 'Ready to Rent';
+        badgeStyle = 'bg-teal-500/15 text-teal-300 border-teal-500/30';
+        actionType = 'Rent Mandate';
       }
 
-      // Generate concise human-readable description
-      let description = '';
-      if (c.note && c.note.startsWith('positive - ')) {
-        description = c.note.replace('positive - ', '').trim();
-      } else if (c.note && !c.note.toLowerCase().includes('neutral')) {
-        description = c.note.trim();
-      } else if (c.summary) {
-        description = c.summary.trim();
-      } else {
-        description = `Owner interested in transacting. Requires senior broker follow-up.`;
-      }
+      const description = formatSummaryExcerpt(c.summary);
 
       // Relative time calculation
       let time = 'Recently';
