@@ -83,7 +83,7 @@ export function getRouteInfo() {
   if (hashQuery) {
     const hp = new URLSearchParams(hashQuery);
     for (const [k, v] of hp.entries()) {
-      if (!searchParams.has(k)) searchParams.set(k, v);
+      searchParams.set(k, v);
     }
   }
 
@@ -92,7 +92,8 @@ export function getRouteInfo() {
 
   const pathSegment = path.replace(/^\/+/, '').split('/')[0] || '';
   const hashSegment = (hashPath || '').replace(/^\/+/, '').split('/')[0] || '';
-  const target = (pathSegment || hashSegment || 'overview').toLowerCase();
+  // Explicit hash route (e.g. #buildings?tower=...) must override current pathSegment for cross-tab navigation
+  const target = (hashSegment || pathSegment || 'overview').toLowerCase();
   
   if (target === 'myactivity' || target === 'activity') return { tab: 'activity', id: listingId, query: queryObj };
   if (target === 'datalibrary' || target === 'sources') return { tab: 'leads', id: listingId, autoOpenLibrary: true, query: queryObj };
@@ -285,6 +286,12 @@ export default function App() {
     const handleUrlChange = () => {
       const currentRoute = getRouteInfo();
       setActiveTabState(currentRoute.tab);
+      if (window.location.hash) {
+        const cleanPath = getTabPath(currentRoute.tab, currentRoute.id, currentRoute.query);
+        if (window.location.pathname + window.location.search !== cleanPath) {
+          window.history.replaceState({ tab: currentRoute.tab }, '', cleanPath);
+        }
+      }
       if (currentRoute.id) {
         setSelectedListingId(currentRoute.id);
         try {

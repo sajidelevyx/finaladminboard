@@ -600,25 +600,39 @@ async function executeClientTool(name, args) {
     }
 
     if (name === 'get_building_360') {
-      const bName = String(args.building_name || '').trim();
+      const bName = String(args.building_name || '').replace(/[,():]/g, ' ').replace(/\s+/g, ' ').trim();
       const cleanB = encodeURIComponent(bName);
-      const bUrl = `${SUPABASE_BASE_URL}/canonical_buildings?or=(canonical_name.ilike.*${cleanB}*,building_name.ilike.*${cleanB}*)&limit=1`;
+      const bUrl = `${SUPABASE_BASE_URL}/canonical_buildings?or=(canonical_name.ilike.*${cleanB}*,primary_building_name.ilike.*${cleanB}*)&entity_type=neq.junk&order=total_owners.desc&limit=1`;
       const bRes = await axios.get(bUrl, { headers: sbHeaders });
       const bData = bRes.data?.[0];
 
-      let oFilter;
-      if (bData?.source_building_names && Array.isArray(bData.source_building_names) && bData.source_building_names.length > 0) {
-        oFilter = `building_name=in.(${bData.source_building_names.map(n => `"${n.trim()}"`).join(',')})`;
-      } else {
-        oFilter = `building_name=ilike.*${cleanB}*`;
-      }
-
-      const oUrl = `${SUPABASE_BASE_URL}/owners_data?${oFilter}&select=unit_number,bedrooms,verified_purchase_price,full_name,phone_normalized&limit=15`;
-      const oRes = await axios.get(oUrl, { headers: sbHeaders });
-      const units = oRes.data || [];
+      const sourceNames = bData?.source_building_names?.length ? bData.source_building_names : [bName];
+      const rosterRes = await axios.post(
+        `${SUPABASE_BASE_URL}/rpc/get_building_360_roster`,
+        {
+          p_source_names: sourceNames,
+          p_search: '',
+          p_filter: 'all',
+          p_sort: 'unit_asc',
+          p_include_institutions: false,
+          p_limit: 15,
+          p_offset: 0
+        },
+        { headers: sbHeaders }
+      );
+      const roster = rosterRes.data || {};
+      const units = (roster.rows || []).map(r => ({
+        unit_number: r.unit_key,
+        bedrooms: r.verified_bedrooms,
+        verified_purchase_price: r.verified_purchase_price,
+        full_name: r.full_name_clean,
+        phone_normalized: r.phone_normalized,
+        phone_validity: r.phone_validity,
+        is_dnc_suppressed: r.is_dnc_suppressed
+      }));
 
       return {
-        building: bData || { building_name: bName, canonical_name: bName, master_area: 'Dubai', total_units: units.length, contact_coverage: 100 },
+        building: bData || { building_name: bName, canonical_name: bName, master_area: 'Dubai', total_units: roster.stats?.total_units || 0, total_owners: roster.stats?.distinct_owners || 0, contact_coverage: roster.stats?.contact_coverage || 0 },
         sample_units_count: units.length,
         sample_units: units
       };

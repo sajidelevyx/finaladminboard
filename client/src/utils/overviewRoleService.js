@@ -54,14 +54,14 @@ export async function fetchPortfolioOverviewCounts(forceRefresh = false) {
     fetchPostgrestCount('/verified_canonical_owners_v1?select=verified_canonical_id&limit=1', 'planned', 2151474),
     fetchPostgrestCount('/verified_canonical_owners_v1?select=verified_canonical_id&phone_normalized=not.is.null&limit=1', 'planned', 1004882),
     fetchPostgrestCount('/verified_owners_data_v1?select=verified_record_id&limit=1', 'planned', 3039403),
-    fetchPostgrestCount('/canonical_buildings?select=canonical_name&entity_type=eq.building&limit=1', 'exact', 28891),
+    fetchPostgrestCount('/canonical_buildings?select=canonical_name&entity_type=eq.building&limit=1', 'exact', 23556),
   ]);
 
   const result = {
     verifiedOwnersCount: ownersRes.status === 'fulfilled' && ownersRes.value !== null ? ownersRes.value : 2151474,
     reachableOwnersCount: reachableRes.status === 'fulfilled' && reachableRes.value !== null ? reachableRes.value : 1004882,
     verifiedPropertiesCount: propertiesRes.status === 'fulfilled' && propertiesRes.value !== null ? propertiesRes.value : 3039403,
-    buildingsCount: buildingsRes.status === 'fulfilled' && buildingsRes.value !== null ? buildingsRes.value : 28891,
+    buildingsCount: buildingsRes.status === 'fulfilled' && buildingsRes.value !== null ? buildingsRes.value : 23556,
   };
 
   _portfolioCache = result;

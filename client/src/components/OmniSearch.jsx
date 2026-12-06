@@ -10,6 +10,7 @@ import Owner360Detail from './Owner360Detail';
 import Building360Detail from './Building360Detail';
 import { parseIdQuery, isIdMatched } from '../utils/idParser';
 import { cleanUnitNumber } from '../utils/leadCleanerClient';
+import { authService } from '../utils/authService';
 
 const SUPABASE_BASE_URL = 'https://qgxgtavkovqklijfpnfl.supabase.co/rest/v1';
 const SUPABASE_API_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFneGd0YXZrb3Zxa2xpamZwbmZsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzgwNjA1MzksImV4cCI6MjA5MzYzNjUzOX0.hbxMBy0qm8Q3WVQTE8218JhtGtdNm7a9rYCUisTRb08';
@@ -147,18 +148,36 @@ export default function OmniSearch({ onOpenBuildingTab, isModal = false, onClose
     });
   };
 
+  const mapCanonicalBuildingItem = (b) => ({
+    canonical_name: b.canonical_name || b.name,
+    primary_building_name: b.primary_building_name || b.canonical_name || b.rawName || b.name,
+    name: b.canonical_name || b.name,
+    rawName: b.primary_building_name || b.canonical_name || b.rawName || b.name,
+    area: b.master_area || b.area || 'Dubai',
+    master_area: b.master_area || b.area || 'Dubai',
+    propertyType: b.property_category || b.propertyType || 'Residential',
+    property_category: b.property_category || b.propertyType || 'Residential',
+    ownersCount: b.total_owners ?? b.ownersCount ?? 0,
+    unitsCount: b.total_units ?? b.unitsCount ?? 0,
+    contactsCount: b.total_contacts ?? b.contactsCount ?? 0,
+    contactCoverage: b.contact_coverage ?? b.contactCoverage ?? 0,
+    totalRosterRows: b.total_roster_rows ?? b.totalRosterRows ?? 0,
+    dncCount: b.dnc_count ?? b.dncCount ?? 0,
+    dldMatchedCount: b.dld_matched_count ?? b.dldMatchedCount ?? 0,
+    medianSalePsf: b.median_sale_psf ?? b.medianSalePsf ?? null,
+    medianRentPsf: b.median_rent_psf ?? b.medianRentPsf ?? null,
+    impliedGrossYieldPct: b.implied_gross_yield_pct ?? b.impliedGrossYieldPct ?? null,
+    yoyChangePct: b.yoy_change_pct ?? b.yoyChangePct ?? null,
+    salesCountTotal: b.sales_count_total ?? b.salesCountTotal ?? 0,
+    nearestMetro: b.nearest_metro ?? b.nearestMetro ?? null,
+    nearestLandmark: b.nearest_landmark ?? b.nearestLandmark ?? null,
+    source_building_names: b.source_building_names || null,
+    source_count: b.source_count || 1,
+    entityType: b.entity_type || b.entityType || 'building'
+  });
+
   const handleSelectBuilding = (building) => {
-    setSelectedBuilding({
-      name: building.canonical_name || building.name,
-      rawName: building.canonical_name || building.rawName || building.name,
-      area: building.master_area || building.area || 'Dubai',
-      propertyType: building.property_category || building.propertyType || 'Residential',
-      ownersCount: building.total_owners || building.ownersCount || 0,
-      unitsCount: building.total_units || building.unitsCount || 0,
-      contactsCount: building.total_contacts || building.contactsCount || 0,
-      contactCoverage: building.contact_coverage || building.contactCoverage || 0,
-      entityType: building.entity_type || building.entityType || 'building'
-    });
+    setSelectedBuilding(mapCanonicalBuildingItem(building));
   };
 
   const handleSelectOwner = (item) => {
@@ -234,19 +253,9 @@ export default function OmniSearch({ onOpenBuildingTab, isModal = false, onClose
 
     // ── CANONICAL HIGH-PERFORMANCE FETCHERS ──
     const fetchBuildings = async () => {
-      const rows = await safeGet(`${SUPABASE_BASE_URL}/canonical_buildings?canonical_name=ilike.*${encodeURIComponent(q)}*&entity_type=neq.junk&order=total_owners.desc&limit=30`);
-      return rows.map(b => ({
-        canonical_name: b.canonical_name,
-        name: b.canonical_name,
-        rawName: b.canonical_name,
-        area: b.master_area || 'Dubai',
-        propertyType: b.property_category || 'Residential',
-        ownersCount: b.total_owners || 0,
-        unitsCount: b.total_units || 0,
-        contactsCount: b.total_contacts || 0,
-        contactCoverage: b.contact_coverage || 0,
-        entityType: b.entity_type
-      }));
+      const cleanSearch = q.replace(/[,():]/g, ' ').replace(/\s+/g, ' ').trim();
+      const rows = await safeGet(`${SUPABASE_BASE_URL}/canonical_buildings?or=(canonical_name.ilike.*${encodeURIComponent(cleanSearch)}*,primary_building_name.ilike.*${encodeURIComponent(cleanSearch)}*)&entity_type=neq.junk&order=total_owners.desc&limit=30`);
+      return rows.map(mapCanonicalBuildingItem);
     };
 
     const fetchAreas = async () => {
@@ -549,17 +558,7 @@ export default function OmniSearch({ onOpenBuildingTab, isModal = false, onClose
       const res = await axios.get(endpoint, { headers, timeout: 9000 });
       
       if (res.data && res.data.length > 0) {
-        const mapped = res.data.map(b => ({
-          canonical_name: b.canonical_name,
-          name: b.canonical_name,
-          rawName: b.canonical_name,
-          area: b.master_area || area.name,
-          propertyType: b.property_category || 'Residential',
-          ownersCount: b.total_owners || 0,
-          unitsCount: b.total_units || 0,
-          contactsCount: b.total_contacts || 0,
-          contactCoverage: b.contact_coverage || 0
-        }));
+        const mapped = res.data.map(mapCanonicalBuildingItem);
         setAreaBuildingsList(mapped);
       } else {
         setAreaBuildingsList([]);
@@ -596,7 +595,7 @@ export default function OmniSearch({ onOpenBuildingTab, isModal = false, onClose
           setSelectedOwner(null);
           handleSelectBuilding({ name: bldgName, rawName: bldgName });
         }}
-        globalAgentName="Melanie Simsiman"
+        globalAgentName={authService.getCurrentUser()?.name || 'Unassigned'}
       />
     );
   }
