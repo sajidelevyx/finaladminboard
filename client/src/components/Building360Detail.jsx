@@ -556,7 +556,12 @@ export default function Building360Detail({
   const yieldPct = benchmarks?.implied_gross_yield_pct ?? resolvedBuilding?.impliedGrossYieldPct;
   const yoyPct = benchmarks?.yoy_change_pct ?? resolvedBuilding?.yoyChangePct;
   const salesTotal = benchmarks?.sales_count_total ?? resolvedBuilding?.salesCountTotal;
-  const nearestMetro = benchmarks?.nearest_metro ?? resolvedBuilding?.nearestMetro;
+  const rawNearestMetro = benchmarks?.nearest_metro ?? resolvedBuilding?.nearestMetro;
+  const nearestMetro = rawNearestMetro
+    ? String(rawNearestMetro)
+        .replace(/\bBuj Khalifa\b/gi, 'Burj Khalifa')
+        .replace(/\bJumeirah Beach Resdency\b/gi, 'Jumeirah Beach Residency')
+    : rawNearestMetro;
   const hasMarketIntel = Boolean(salePsf || rentPsf || yieldPct || nearestMetro || buildingStats.dldMatchedCount > 0);
   const institutionalHiddenCount = Math.max(0, buildingStats.allEntityOwners - (includeInstitutions ? buildingStats.allEntityOwners : buildingStats.ownersCount));
 
@@ -617,9 +622,9 @@ export default function Building360Detail({
               {entityType === 'community' ? <Compass className="w-7 h-7 sm:w-8 sm:h-8" /> : <Building2 className="w-7 h-7 sm:w-8 sm:h-8" />}
             </div>
 
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-2xl sm:text-4xl font-editorial font-bold text-white tracking-tight leading-tight truncate">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <h1 className="text-2xl sm:text-3xl lg:text-[34px] font-editorial font-bold text-white tracking-tight leading-snug break-words">
                   {displayName}
                 </h1>
                 {resolvedBuilding?.sourceCount > 1 && (
@@ -766,8 +771,8 @@ export default function Building360Detail({
       )}
 
       {/* ── 3. Search & Filter Bar ──────────────────────────────────── */}
-      <div className="ds-card p-4 mb-4 shrink-0 flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3">
-        <div className="flex-1 flex items-center bg-black/40 border border-white/10 rounded-xl px-3.5 py-2.5 focus-within:border-blue-500/60 focus-within:ring-1 focus-within:ring-blue-500/30 transition-all">
+      <div className="ds-card p-4 mb-4 shrink-0 flex flex-col gap-3">
+        <div className="w-full flex items-center bg-black/40 border border-white/10 rounded-xl px-3.5 py-2.5 focus-within:border-blue-500/60 focus-within:ring-1 focus-within:ring-blue-500/30 transition-all">
           <Search className="w-4 h-4 text-white/40 mr-2.5 shrink-0" />
           <input
             type="text"
@@ -778,8 +783,8 @@ export default function Building360Detail({
           />
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap justify-between sm:justify-end">
-          <div className="h-9 flex items-center gap-1 bg-black/40 border border-white/10 rounded-xl px-1.5 overflow-x-auto">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="h-9 flex items-center gap-1 bg-black/40 border border-white/10 rounded-xl px-1.5 overflow-x-auto max-w-full">
             {[
               { id: 'with_phone', label: 'Valid Phone' },
               { id: 'all', label: 'All Owners' },
@@ -806,51 +811,53 @@ export default function Building360Detail({
             ))}
           </div>
 
-          <button
-            onClick={() => {
-              setIncludeInstitutions(prev => !prev);
-              setCurrentPage(1);
-            }}
-            title="Include or exclude banks, mortgagees, and developers"
-            className={`h-9 px-3 rounded-xl text-xs font-semibold border transition-all whitespace-nowrap cursor-pointer ${
-              includeInstitutions
-                ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
-                : 'bg-black/40 text-slate-300 border-white/10 hover:text-white'
-            }`}
-          >
-            {includeInstitutions ? 'Showing Banks/Devs' : `Incl. Banks/Devs${institutionalHiddenCount > 0 ? ` (${institutionalHiddenCount})` : ''}`}
-          </button>
-
-          <select
-            value={sortBy}
-            onChange={(e) => {
-              setSortBy(e.target.value);
-              setCurrentPage(1);
-            }}
-            className="h-9 bg-black/40 border border-white/10 text-white text-xs rounded-xl px-3 font-medium focus:outline-none cursor-pointer flex items-center"
-          >
-            <option value="unit_asc" className="bg-[#0c1829]">Unit # (Asc)</option>
-            <option value="unit_desc" className="bg-[#0c1829]">Unit # (Desc)</option>
-            <option value="floor_desc" className="bg-[#0c1829]">Top Floor First</option>
-            <option value="price_desc" className="bg-[#0c1829]">Highest DLD Price</option>
-            <option value="name_asc" className="bg-[#0c1829]">Owner Name (A-Z)</option>
-          </select>
-
-          <div className="h-9 hidden sm:flex items-center bg-black/40 border border-white/10 rounded-xl px-1 gap-0.5">
+          <div className="flex items-center gap-2 flex-wrap">
             <button
-              onClick={() => setViewMode('table')}
-              className={`h-7 w-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${viewMode === 'table' ? 'bg-white/15 text-white' : 'text-white/40 hover:text-white'}`}
-              title="Table View"
+              onClick={() => {
+                setIncludeInstitutions(prev => !prev);
+                setCurrentPage(1);
+              }}
+              title="Include or exclude banks, mortgagees, and developers"
+              className={`h-9 px-3 rounded-xl text-xs font-semibold border transition-all whitespace-nowrap cursor-pointer ${
+                includeInstitutions
+                  ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+                  : 'bg-black/40 text-slate-300 border-white/10 hover:text-white'
+              }`}
             >
-              <ListFilter className="w-4 h-4" />
+              {includeInstitutions ? 'Showing Banks/Devs' : `Incl. Banks/Devs${institutionalHiddenCount > 0 ? ` (${institutionalHiddenCount})` : ''}`}
             </button>
-            <button
-              onClick={() => setViewMode('grid')}
-              className={`h-7 w-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${viewMode === 'grid' ? 'bg-white/15 text-white' : 'text-white/40 hover:text-white'}`}
-              title="Card Grid View"
+
+            <select
+              value={sortBy}
+              onChange={(e) => {
+                setSortBy(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="h-9 bg-black/40 border border-white/10 text-white text-xs rounded-xl px-3 font-medium focus:outline-none cursor-pointer flex items-center"
             >
-              <LayoutGrid className="w-4 h-4" />
-            </button>
+              <option value="unit_asc" className="bg-[#0c1829]">Unit # (Asc)</option>
+              <option value="unit_desc" className="bg-[#0c1829]">Unit # (Desc)</option>
+              <option value="floor_desc" className="bg-[#0c1829]">Top Floor First</option>
+              <option value="price_desc" className="bg-[#0c1829]">Highest DLD Price</option>
+              <option value="name_asc" className="bg-[#0c1829]">Owner Name (A-Z)</option>
+            </select>
+
+            <div className="h-9 hidden sm:flex items-center bg-black/40 border border-white/10 rounded-xl px-1 gap-0.5">
+              <button
+                onClick={() => setViewMode('table')}
+                className={`h-7 w-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${viewMode === 'table' ? 'bg-white/15 text-white' : 'text-white/40 hover:text-white'}`}
+                title="Table View"
+              >
+                <ListFilter className="w-4 h-4" />
+              </button>
+              <button
+                onClick={() => setViewMode('grid')}
+                className={`h-7 w-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${viewMode === 'grid' ? 'bg-white/15 text-white' : 'text-white/40 hover:text-white'}`}
+                title="Card Grid View"
+              >
+                <LayoutGrid className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -874,11 +881,11 @@ export default function Building360Detail({
               <thead className="sticky top-0 z-20 bg-[#071322] backdrop-blur-md">
                 <tr className="border-b border-[#233549] bg-[#071322] text-[11px] uppercase font-sans tabular-nums text-slate-400 tracking-wider">
                   <th className="py-3 px-4 w-[13%] bg-[#071322]">Unit &amp; Floor</th>
-                  <th className="py-3 px-4 w-[27%] bg-[#071322]">Owner &amp; Verification</th>
+                  <th className="py-3 px-4 w-[25%] bg-[#071322]">Owner &amp; Verification</th>
                   <th className="py-3 px-4 w-[15%] bg-[#071322]">ID &amp; CRM</th>
                   <th className="py-3 px-4 w-[20%] bg-[#071322]">Direct Contact</th>
                   <th className="py-3 px-4 w-[14%] bg-[#071322]">Type &amp; Value</th>
-                  <th className="py-3 px-4 w-[11%] text-right bg-[#071322]">Action</th>
+                  <th className="py-3 px-4 w-[13%] text-right bg-[#071322]">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#1b2b3d] text-xs">
@@ -991,16 +998,16 @@ export default function Building360Detail({
                       </div>
                     </td>
 
-                    <td className="py-2.5 px-4 text-right">
+                    <td className="py-2.5 px-4 text-right whitespace-nowrap">
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
                           handleOpenOwner(owner);
                         }}
-                        className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#183153] hover:bg-[#203a63] border border-[#b7a990]/40 text-white inline-flex items-center gap-1 shadow-sm transition-all cursor-pointer"
+                        className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#183153] hover:bg-[#203a63] border border-[#b7a990]/40 text-white inline-flex items-center gap-1 whitespace-nowrap shrink-0 shadow-sm transition-all cursor-pointer"
                       >
                         <span>Owner 360</span>
-                        <ChevronRight className="w-3.5 h-3.5" />
+                        <ChevronRight className="w-3.5 h-3.5 shrink-0" />
                       </button>
                     </td>
                   </tr>

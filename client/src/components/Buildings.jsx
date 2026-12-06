@@ -490,7 +490,7 @@ export default function Buildings() {
       </div>
 
       {/* ── Search & Filter Controls ───────────────────────────────── */}
-      <div className="ds-card p-4 mb-6 flex-shrink-0 flex flex-col md:flex-row items-center gap-4">
+      <div className="ds-card relative z-30 p-4 mb-6 flex-shrink-0 flex flex-col md:flex-row items-center gap-4">
         <div className="flex-1 w-full flex items-center bg-[#06111e]/55 backdrop-blur-md border border-white/15 rounded-xl px-4 py-2.5 transition-all focus-within:border-[#b7a990] focus-within:ring-1 focus-within:ring-[#b7a990]/30">
           <Search className="w-4 h-4 text-slate-400 mr-3 flex-shrink-0" />
           <input
@@ -664,9 +664,9 @@ export default function Buildings() {
                     </div>
                   </div>
 
-                  <div className="pt-3.5 border-t border-white/10 flex items-center justify-between text-[13px] mt-auto">
-                    <span className="text-slate-200 font-medium">Reachable contacts</span>
-                    <span className="font-bold text-white font-sans tabular-nums flex items-center gap-1.5">
+                  <div className="pt-3.5 border-t border-white/10 flex items-center justify-between gap-2 text-[12.5px] mt-auto">
+                    <span className="text-slate-200 font-medium whitespace-nowrap">Reachable contacts</span>
+                    <span className="font-bold text-white font-sans tabular-nums flex items-center gap-1 whitespace-nowrap shrink-0">
                       <span>{b.contactsCount.toLocaleString()} / {b.ownersCount.toLocaleString()}</span>
                       <span className="text-emerald-400 text-xs font-semibold">({b.contactCoverage}%)</span>
                     </span>
