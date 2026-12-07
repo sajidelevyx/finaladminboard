@@ -322,9 +322,9 @@ export function ListingsPulseCard({
                 onClick={() => (onSelectListing ? onSelectListing(l) : onNavigate && onNavigate('listing'))}
                 className="p-3.5 ds-subcard ds-subcard-interactive cursor-pointer flex items-center justify-between gap-3 group"
               >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 mb-0.5 flex-wrap">
-                    <span className="text-xs font-bold text-white group-hover:text-[#e2e0cc] truncate max-w-[210px] transition-colors">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 mb-0.5">
+                    <span className="text-xs font-bold text-white group-hover:text-[#e2e0cc] truncate transition-colors">
                       {l.name}
                     </span>
                     {l.isMine && (
@@ -339,15 +339,17 @@ export function ListingsPulseCard({
                     {priceText ? ` · ${priceText}` : ''}
                   </div>
                 </div>
-                <span
-                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold border uppercase tracking-wider shrink-0 ${
-                    l.status === 'active'
-                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                      : 'bg-blue-500/15 text-blue-300 border-blue-500/30'
-                  }`}
-                >
-                  {l.status}
-                </span>
+                {l.status && l.status.toLowerCase() !== 'completed' ? (
+                  <span
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold border uppercase tracking-wider shrink-0 ${
+                      l.status === 'active'
+                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                        : 'bg-blue-500/15 text-blue-300 border-blue-500/30'
+                    }`}
+                  >
+                    {l.status}
+                  </span>
+                ) : null}
               </div>
             );
           })}
@@ -356,6 +358,11 @@ export function ListingsPulseCard({
     </div>
   );
 }
+
+const COMPACT_MODULE_LABELS = {
+  buildings: 'Buildings',
+  cleaning: 'Data Cleaning',
+};
 
 /**
  * Permitted modules quick launcher strictly filtered by active role permissions.
@@ -380,6 +387,7 @@ export function QuickAccessStrip({ can, onNavigate, excludeKeys = ['overview', '
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         {allowedTools.map((tool) => {
           const IconComp = ICON_COMPONENTS[tool.iconName] || Sparkles;
+          const displayLabel = COMPACT_MODULE_LABELS[tool.key] || tool.label;
           if (tool.isExternal) {
             return (
               <a
@@ -393,7 +401,7 @@ export function QuickAccessStrip({ can, onNavigate, excludeKeys = ['overview', '
                   <div className="w-8 h-8 rounded-lg bg-[#122238] border border-[#b7a990]/25 flex items-center justify-center text-[#b7a990] shrink-0">
                     <IconComp className="w-4 h-4" />
                   </div>
-                  <div className="text-xs font-bold text-white group-hover:text-[#e2e0cc] truncate">{tool.label}</div>
+                  <div className="text-xs font-bold text-white group-hover:text-[#e2e0cc] truncate">{displayLabel}</div>
                 </div>
                 <ExternalLink className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#b7a990] shrink-0" />
               </a>
@@ -411,7 +419,7 @@ export function QuickAccessStrip({ can, onNavigate, excludeKeys = ['overview', '
                 <div className="w-8 h-8 rounded-lg bg-[#122238] border border-[#b7a990]/25 flex items-center justify-center text-[#b7a990] shrink-0">
                   <IconComp className="w-4 h-4" />
                 </div>
-                <div className="text-xs font-bold text-white group-hover:text-[#e2e0cc] truncate">{tool.label}</div>
+                <div className="text-xs font-bold text-white group-hover:text-[#e2e0cc] truncate">{displayLabel}</div>
               </div>
               <ChevronRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-[#b7a990] shrink-0" />
             </button>
@@ -596,7 +604,6 @@ export function VoiceFleetCard({ agents = [], onNavigate }) {
                     }`}
                   />
                 </div>
-                <div className="text-[11px] text-slate-400 truncate mt-0.5">{agent.role}</div>
               </div>
             </div>
 
