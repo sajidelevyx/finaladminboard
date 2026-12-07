@@ -77,7 +77,7 @@ export default function LeadershipOverview({
         ],
         subtitle:
           allTimeCalls > 0
-            ? `All-Time: ${allTimeCalls.toLocaleString()} · ${formatUsd(allTimeCost, 2)} (${formatUsd(allTimePerCall, 4)}/call)`
+            ? `All-Time: ${allTimeCalls.toLocaleString()} · ${formatUsd(allTimeCost, 2)}`
             : 'Daily · Dubai GST',
         loading: loadingVoiceSummary,
         onClick: () => onNavigate && onNavigate('voice'),
@@ -123,7 +123,7 @@ export default function LeadershipOverview({
       kpiCards.push({
         key: 'superadmin-transactions',
         label: 'Transactional Dashboard',
-        description: 'Dubai Land Department market & historical sales analytics.',
+        description: 'DLD market & historical sales analytics.',
         ctaLabel: 'Open Dashboard',
         href: TRANSACTIONAL_DASHBOARD_URL,
       });

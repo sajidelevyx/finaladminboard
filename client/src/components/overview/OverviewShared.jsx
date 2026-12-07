@@ -54,8 +54,8 @@ export function KpiStatCard({
 
   const content = (
     <>
-      <div className="flex items-start justify-between gap-2 mb-2">
-        <span className="text-xs font-semibold text-[#94a3b8] group-hover:text-slate-200 transition-colors">
+      <div className="flex items-start justify-between gap-2 mb-1.5">
+        <span className="text-xs font-semibold text-[#94a3b8] group-hover:text-slate-200 transition-colors leading-tight">
           {label}
         </span>
         {badge && (
@@ -66,16 +66,16 @@ export function KpiStatCard({
       </div>
 
       {loading ? (
-        <div className="h-16 w-full rounded-lg bg-white/10 animate-pulse my-2" />
+        <div className="h-12 w-full rounded-lg bg-white/10 animate-pulse my-1" />
       ) : Array.isArray(metrics) && metrics.length > 0 ? (
-        <div className="space-y-2 my-1">
+        <div className="space-y-1 my-0.5">
           {metrics.map((m) => (
-            <div key={m.label} className="flex items-baseline justify-between gap-3">
+            <div key={m.label} className="flex items-baseline justify-between gap-2 leading-tight">
               <span className="text-xs font-medium text-slate-400 whitespace-nowrap">
                 {m.label}
               </span>
               <span
-                className={`text-lg font-bold tracking-tight font-sans tabular-nums whitespace-nowrap ${
+                className={`text-base font-bold tracking-tight font-sans tabular-nums whitespace-nowrap leading-snug ${
                   METRIC_TONE_CLASSES[m.tone] || METRIC_TONE_CLASSES.default
                 }`}
               >
@@ -85,17 +85,17 @@ export function KpiStatCard({
           ))}
         </div>
       ) : description ? (
-        <div className="my-1.5 text-sm font-medium text-slate-200 leading-relaxed">
+        <div className="my-1 text-xs font-medium text-slate-200 leading-snug">
           {description}
         </div>
       ) : (
-        <div className="text-3xl sm:text-4xl font-bold text-white tracking-tight my-1.5 font-sans tabular-nums">
+        <div className="text-3xl font-bold text-white tracking-tight my-0.5 font-sans tabular-nums leading-none">
           {value}
         </div>
       )}
 
       {ctaLabel ? (
-        <div className="mt-3 pt-3 border-t border-white/10 flex items-center justify-between text-xs font-semibold text-[#e2e0cc] group-hover:text-white transition-colors">
+        <div className="mt-2 pt-2 border-t border-white/10 flex items-center justify-between text-xs font-semibold text-[#e2e0cc] group-hover:text-white transition-colors">
           <span>{ctaLabel}</span>
           {isExternal ? (
             <ExternalLink className="w-3.5 h-3.5 text-[#b7a990] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform shrink-0" />
@@ -104,12 +104,12 @@ export function KpiStatCard({
           )}
         </div>
       ) : subtitle ? (
-        <div className="text-[11px] text-slate-400 font-medium leading-snug mt-1.5 pt-2.5 border-t border-white/[0.06] flex items-end justify-between gap-2">
-          <span className="break-words tabular-nums">{subtitle}</span>
+        <div className="text-[11px] text-slate-400 font-medium leading-tight mt-2 pt-2 border-t border-white/[0.06] flex items-center justify-between gap-2">
+          <span className="truncate tabular-nums">{subtitle}</span>
           {isExternal ? (
-            <ExternalLink className="w-3.5 h-3.5 text-slate-500 group-hover:text-[#b7a990] transition-colors shrink-0 mb-0.5" />
+            <ExternalLink className="w-3.5 h-3.5 text-slate-500 group-hover:text-[#b7a990] transition-colors shrink-0" />
           ) : interactive ? (
-            <ChevronRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-[#b7a990] group-hover:translate-x-0.5 transition-all shrink-0 mb-0.5" />
+            <ChevronRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-[#b7a990] group-hover:translate-x-0.5 transition-all shrink-0" />
           ) : null}
         </div>
       ) : null}
@@ -122,7 +122,7 @@ export function KpiStatCard({
         href={href}
         target="_blank"
         rel="noreferrer"
-        className="ds-card p-6 flex flex-col justify-between ds-card-interactive cursor-pointer group"
+        className="ds-card px-5 py-3.5 flex flex-col justify-between ds-card-interactive cursor-pointer group"
       >
         {content}
       </a>
@@ -144,7 +144,7 @@ export function KpiStatCard({
             }
           : undefined
       }
-      className={`ds-card p-6 flex flex-col justify-between ${
+      className={`ds-card px-5 py-3.5 flex flex-col justify-between ${
         interactive ? 'ds-card-interactive cursor-pointer group' : ''
       }`}
     >
