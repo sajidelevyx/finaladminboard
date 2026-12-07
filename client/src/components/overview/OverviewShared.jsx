@@ -361,7 +361,7 @@ export function ListingsPulseCard({
 
 const COMPACT_MODULE_LABELS = {
   buildings: 'Buildings',
-  cleaning: 'Data Cleaning',
+  leads: 'Data Cleaning',
 };
 
 /**
