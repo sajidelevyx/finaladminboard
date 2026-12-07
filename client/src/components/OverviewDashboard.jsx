@@ -21,6 +21,8 @@ import {
   fetchMatchedAgentPipeline,
   fetchTicketsSummary,
   fetchTeamRoleSummary,
+  fetchSuperadminVoiceSummary,
+  fetchBitrixActiveListings,
 } from '../utils/overviewRoleService';
 import { TICKETS_UPDATED_EVENT } from '../utils/ticketService';
 import AgentWorkbench from './overview/AgentWorkbench';
@@ -138,6 +140,22 @@ export default function OverviewDashboard({
       health: 'Standby',
     })),
   });
+  const [voiceCostSummary, setVoiceCostSummary] = useState({
+    dailyCalls: 0,
+    dailyCost: 0,
+    dailyCostPerCall: 0,
+    allTimeCalls: 0,
+    allTimeCost: 0,
+    allTimeCostPerCall: 0,
+  });
+  const [loadingVoiceSummary, setLoadingVoiceSummary] = useState(false);
+  const [bitrixListings, setBitrixListings] = useState({
+    activeCount: 0,
+    publishedCount: 0,
+    pipelineCount: 0,
+    totalItems: 0,
+  });
+  const [loadingBitrixListings, setLoadingBitrixListings] = useState(false);
   const [immediateActivities, setImmediateActivities] = useState([]);
   const [loadingActivities, setLoadingActivities] = useState(false);
 
@@ -262,8 +280,34 @@ export default function OverviewDashboard({
             })
             .finally(() => isCurrent() && setLoadingActivities(false))
         );
+        if (role === 'superadmin') {
+          setLoadingVoiceSummary(true);
+          tasks.push(
+            fetchSuperadminVoiceSummary(selectedDate)
+              .then((res) => {
+                if (isCurrent() && res) setVoiceCostSummary(res);
+              })
+              .finally(() => isCurrent() && setLoadingVoiceSummary(false))
+          );
+        } else {
+          setLoadingVoiceSummary(false);
+        }
       } else {
         setLoadingActivities(false);
+        setLoadingVoiceSummary(false);
+      }
+
+      if (role === 'superadmin' && shouldFetchListings) {
+        setLoadingBitrixListings(true);
+        tasks.push(
+          fetchBitrixActiveListings()
+            .then((res) => {
+              if (isCurrent() && res) setBitrixListings(res);
+            })
+            .finally(() => isCurrent() && setLoadingBitrixListings(false))
+        );
+      } else {
+        setLoadingBitrixListings(false);
       }
 
       if (shouldFetchWorkflows) {
@@ -352,6 +396,14 @@ export default function OverviewDashboard({
         })
         .catch(() => {});
 
+      if (role === 'superadmin') {
+        fetchSuperadminVoiceSummary(selectedDate)
+          .then((res) => {
+            if (res) setVoiceCostSummary(res);
+          })
+          .catch(() => {});
+      }
+
       fetchImmediateActivities()
         .then((acts) => {
           if (Array.isArray(acts)) setImmediateActivities(acts);
@@ -362,7 +414,7 @@ export default function OverviewDashboard({
     return () => {
       if (typeof unsubscribe === 'function') unsubscribe();
     };
-  }, [permMap.voice, selectedDate, applyVoiceStats]);
+  }, [permMap.voice, role, selectedDate, applyVoiceStats]);
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -474,6 +526,10 @@ export default function OverviewDashboard({
           tickets={tickets}
           teamSummary={teamSummary}
           voiceData={voiceData}
+          voiceCostSummary={voiceCostSummary}
+          loadingVoiceSummary={loadingVoiceSummary}
+          bitrixListings={bitrixListings}
+          loadingBitrixListings={loadingBitrixListings}
           immediateActivities={immediateActivities}
           n8nData={n8nData}
           loadingPortfolio={loadingPortfolio}

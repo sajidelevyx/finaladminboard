@@ -429,8 +429,75 @@ if ($action === 'reassign_agent') {
     exit();
 }
 
+// -----------------------------------------------------------------------------
+// 6. ACTION: GET_ACTIVE_LISTINGS
+// Returns live active listings count from Bitrix24 Property Listings SPA (1096)
+// -----------------------------------------------------------------------------
+if ($action === 'get_active_listings') {
+    $allItems = [];
+    $start = 0;
+    $maxPages = 10;
+
+    for ($page = 0; $page < $maxPages; $page++) {
+        $res = callBitrix('crm.item.list', [
+            'entityTypeId' => 1096,
+            'select' => ['id', 'title', 'stageId', 'categoryId', 'updatedTime'],
+            'start' => $start
+        ]);
+
+        if (!empty($res['error'])) {
+            echo json_encode([
+                'success' => false,
+                'error' => $res['error_description'] ?? $res['error']
+            ]);
+            exit();
+        }
+
+        $batch = $res['result']['items'] ?? [];
+        $allItems = array_merge($allItems, $batch);
+
+        if (empty($res['next']) || count($batch) < 50) {
+            break;
+        }
+        $start = (int)$res['next'];
+    }
+
+    $activeCount = 0;
+    $publishedCount = 0;
+    $pipelineCount = 0;
+
+    foreach ($allItems as $item) {
+        $stage = strtoupper((string)($item['stageId'] ?? ''));
+        $isInactive = (
+            substr($stage, -5) === ':FAIL' ||
+            substr($stage, -15) === ':SAVED_AS_DRAFT' ||
+            substr($stage, -18) === ':ERRORS_IN_LISTING'
+        );
+        if ($isInactive) {
+            continue;
+        }
+        $activeCount++;
+        if (substr($stage, -18) === ':LISTING_PUBLISHED' || substr($stage, -8) === ':SUCCESS') {
+            $publishedCount++;
+        } else {
+            $pipelineCount++;
+        }
+    }
+
+    echo json_encode([
+        'success' => true,
+        'entityTypeId' => 1096,
+        'activeCount' => $activeCount,
+        'publishedCount' => $publishedCount,
+        'pipelineCount' => $pipelineCount,
+        'totalItems' => count($allItems),
+        'source' => 'bitrix_spa_1096'
+    ]);
+    exit();
+}
+
 // Default response
 echo json_encode([
     'success' => false,
-    'error' => 'Unknown action. Available actions: get_agents, get_activity, get_item_timeline, update_stage, reassign_agent'
+    'error' => 'Unknown action. Available actions: get_agents, get_activity, get_item_timeline, update_stage, reassign_agent, get_active_listings'
 ]);

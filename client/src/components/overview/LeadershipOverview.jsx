@@ -1,6 +1,10 @@
 import React from 'react';
 import { ShieldAlert, Building2, Sparkles, ChevronRight, Users } from 'lucide-react';
 import {
+  BITRIX_PROPERTY_LISTINGS_URL,
+  TRANSACTIONAL_DASHBOARD_URL,
+} from '../../utils/overviewRoleService';
+import {
   KpiStatCard,
   SupportQueueCard,
   ListingsPulseCard,
@@ -9,6 +13,15 @@ import {
   VoiceFleetCard,
   WorkflowsOverviewCard,
 } from './OverviewShared';
+
+function formatUsd(val, decimals = 2) {
+  const num = Number(val || 0);
+  if (!Number.isFinite(num)) return '$0.00';
+  return `$${num.toLocaleString('en-US', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  })}`;
+}
 
 /**
  * SuperAdmin (Executive Command) & Admin (Operations Command) Overview
@@ -22,6 +35,10 @@ export default function LeadershipOverview({
   tickets,
   teamSummary,
   voiceData,
+  voiceCostSummary,
+  loadingVoiceSummary,
+  bitrixListings,
+  loadingBitrixListings,
   immediateActivities,
   n8nData,
   loadingPortfolio,
@@ -38,103 +55,162 @@ export default function LeadershipOverview({
   onSelectListing,
   onOpenRaiseTicket,
 }) {
-  // Build top 4 KPI slots with dynamic fallbacks when modules are toggled off in Roles
+  // Build top 4 KPI slots: dedicated executive cards for SuperAdmin, role-gated ops cards for Admin
   const kpiCards = [];
 
-  if (can('owners')) {
-    kpiCards.push(
-      isSuperAdmin
-        ? {
-            key: 'owners-exec',
-            label: 'Verified Owners Registry',
-            badge: 'Portfolio',
-            value: Number(portfolio?.verifiedOwnersCount || 0).toLocaleString(),
-            subtitle: `${Number(portfolio?.reachableOwnersCount || 0).toLocaleString()} reachable · ${Number(
-              portfolio?.verifiedPropertiesCount || 0
-            ).toLocaleString()} properties`,
-            loading: loadingPortfolio,
-            onClick: () => onNavigate && onNavigate('owners'),
-          }
-        : {
-            key: 'owners-ops',
-            label: 'Reachable Verified Owners',
-            badge: 'Verified',
-            value: Number(portfolio?.reachableOwnersCount || 0).toLocaleString(),
-            subtitle: `of ${Number(portfolio?.verifiedOwnersCount || 0).toLocaleString()} verified canonical owners`,
-            loading: loadingPortfolio,
-            onClick: () => onNavigate && onNavigate('owners'),
-          }
-    );
-  } else if (can('buildings')) {
-    kpiCards.push({
-      key: 'buildings-fallback',
-      label: 'Canonical Buildings',
-      badge: 'Portfolio',
-      value: Number(portfolio?.buildingsCount || 0).toLocaleString(),
-      subtitle: 'Dubai residential & commercial towers',
-      loading: loadingPortfolio,
-      onClick: () => onNavigate && onNavigate('buildings'),
-    });
-  }
+  if (isSuperAdmin) {
+    if (can('voice')) {
+      const dailyCalls = Number(voiceCostSummary?.dailyCalls ?? voiceData?.totalCallsToday ?? 0);
+      const dailyCost = Number(voiceCostSummary?.dailyCost || 0);
+      const dailyPerCall = Number(voiceCostSummary?.dailyCostPerCall || 0);
+      const allTimeCalls = Number(voiceCostSummary?.allTimeCalls || 0);
+      const allTimeCost = Number(voiceCostSummary?.allTimeCost || 0);
+      const allTimePerCall = Number(voiceCostSummary?.allTimeCostPerCall || 0);
 
-  if (can('voice')) {
-    kpiCards.push({
-      key: 'voice',
-      label: isSuperAdmin ? 'Calls Dialed Today' : 'Voice Calls Today',
-      badge: 'AI Voice',
-      value: Number(voiceData?.totalCallsToday || 0).toLocaleString(),
-      subtitle: `Connected: ${Number(voiceData?.answeredCallsToday || 0).toLocaleString()} · Qualified: ${Number(
-        voiceData?.qualifiedLeadsToday || 0
-      ).toLocaleString()}`,
-      onClick: () => onNavigate && onNavigate('voice'),
-    });
-  } else if (can('buildings') && can('owners')) {
-    kpiCards.push({
-      key: 'buildings-secondary',
-      label: 'Canonical Buildings',
-      value: Number(portfolio?.buildingsCount || 0).toLocaleString(),
-      subtitle: 'Indexed Dubai towers & projects',
-      loading: loadingPortfolio,
-      onClick: () => onNavigate && onNavigate('buildings'),
-    });
-  }
+      kpiCards.push({
+        key: 'superadmin-voice-cost',
+        label: 'Voice Calls & Spend (Today)',
+        badge: 'Daily Reset',
+        metrics: [
+          { label: 'Total Calls', value: dailyCalls.toLocaleString(), tone: 'default' },
+          { label: 'Total Cost', value: formatUsd(dailyCost, 2), tone: 'gold' },
+          { label: 'Cost / Call', value: formatUsd(dailyPerCall, 3), tone: 'emerald' },
+        ],
+        subtitle:
+          allTimeCalls > 0
+            ? `All-Time: ${allTimeCalls.toLocaleString()} calls · ${formatUsd(allTimeCost, 2)} (${formatUsd(allTimePerCall, 4)}/call)`
+            : 'Syncs daily · Dubai GST',
+        loading: loadingVoiceSummary,
+        onClick: () => onNavigate && onNavigate('voice'),
+      });
+    }
 
-  if (can('listing')) {
-    kpiCards.push({
-      key: 'listing',
-      label: 'Listings Studio',
-      value: Number(listings?.totalCount || 0).toLocaleString(),
-      subtitle: `Active: ${listings?.activeCount || 0} · Completed: ${listings?.completedCount || 0}`,
-      loading: loadingListings,
-      onClick: () => onNavigate && onNavigate('listing'),
-    });
-  }
+    if (can('listing')) {
+      const activeListings = Number(bitrixListings?.activeCount || 0);
+      const published = Number(bitrixListings?.publishedCount || 0);
+      const pipeline = Number(bitrixListings?.pipelineCount || 0);
 
-  if (can('tickets')) {
-    const wfSub =
-      isSuperAdmin && can('workflows')
-        ? ` · Workflows: ${n8nData?.summary?.activeWorkflows || 0} active`
-        : ` · Resolved: ${tickets?.resolvedCount || 0}`;
-    kpiCards.push({
-      key: 'tickets',
-      label: isSuperAdmin ? 'Open Support Queue' : 'Team Support Inbox',
-      badge: tickets?.unreadCount > 0 ? `${tickets.unreadCount} Unread` : undefined,
-      value: Number(tickets?.openTotal || 0).toLocaleString(),
-      subtitle: `Open: ${tickets?.openCount || 0} · In Progress: ${tickets?.inProgressCount || 0}${wfSub}`,
-      loading: loadingTickets,
-      onClick: () => onNavigate && onNavigate('tickets'),
-    });
-  } else if (can('workflows')) {
-    kpiCards.push({
-      key: 'workflows-kpi',
-      label: 'Active Workflows',
-      value: Number(n8nData?.summary?.activeWorkflows || 0).toLocaleString(),
-      subtitle: `Runs today: ${n8nData?.summary?.totalExecutionsToday || 0} · Errors: ${
-        n8nData?.summary?.errorWorkflows || 0
-      }`,
-      loading: loadingN8n,
-      onClick: () => onNavigate && onNavigate('workflows'),
-    });
+      kpiCards.push({
+        key: 'superadmin-live-listings',
+        label: 'Live Listings',
+        badge: 'Bitrix24',
+        value: activeListings.toLocaleString(),
+        subtitle: `Published: ${published.toLocaleString()} · In Pipeline: ${pipeline.toLocaleString()} · Bitrix SPA 1096`,
+        loading: loadingBitrixListings,
+        href: BITRIX_PROPERTY_LISTINGS_URL,
+      });
+    }
+
+    if (can('tickets')) {
+      const totalTickets = Number(tickets?.total || 0);
+      const resolvedCount = Number(tickets?.resolvedCount || 0);
+      const unresolvedCount = Number(tickets?.openTotal || 0);
+
+      kpiCards.push({
+        key: 'superadmin-tickets',
+        label: 'Support Tickets',
+        badge: tickets?.unreadCount > 0 ? `${tickets.unreadCount} Unread` : 'Support',
+        metrics: [
+          { label: 'Total', value: totalTickets.toLocaleString(), tone: 'default' },
+          { label: 'Resolved', value: resolvedCount.toLocaleString(), tone: 'emerald' },
+          { label: 'Unresolved', value: unresolvedCount.toLocaleString(), tone: 'amber' },
+        ],
+        subtitle: `Open: ${tickets?.openCount || 0} · In Progress: ${tickets?.inProgressCount || 0}`,
+        loading: loadingTickets,
+        onClick: () => onNavigate && onNavigate('tickets'),
+      });
+    }
+
+    if (can('transactions')) {
+      kpiCards.push({
+        key: 'superadmin-transactions',
+        label: 'Transactional Dashboard',
+        badge: 'DLD Portal',
+        description: 'Open the dedicated Dubai Land Department market & historical transactions portal.',
+        ctaLabel: 'Open Portal',
+        href: TRANSACTIONAL_DASHBOARD_URL,
+      });
+    }
+  } else {
+    if (can('owners')) {
+      kpiCards.push({
+        key: 'owners-ops',
+        label: 'Reachable Verified Owners',
+        badge: 'Verified',
+        value: Number(portfolio?.reachableOwnersCount || 0).toLocaleString(),
+        subtitle: `of ${Number(portfolio?.verifiedOwnersCount || 0).toLocaleString()} verified canonical owners`,
+        loading: loadingPortfolio,
+        onClick: () => onNavigate && onNavigate('owners'),
+      });
+    } else if (can('buildings')) {
+      kpiCards.push({
+        key: 'buildings-fallback',
+        label: 'Canonical Buildings',
+        badge: 'Portfolio',
+        value: Number(portfolio?.buildingsCount || 0).toLocaleString(),
+        subtitle: 'Dubai residential & commercial towers',
+        loading: loadingPortfolio,
+        onClick: () => onNavigate && onNavigate('buildings'),
+      });
+    }
+
+    if (can('voice')) {
+      kpiCards.push({
+        key: 'voice',
+        label: 'Voice Calls Today',
+        badge: 'AI Voice',
+        value: Number(voiceData?.totalCallsToday || 0).toLocaleString(),
+        subtitle: `Connected: ${Number(voiceData?.answeredCallsToday || 0).toLocaleString()} · Qualified: ${Number(
+          voiceData?.qualifiedLeadsToday || 0
+        ).toLocaleString()}`,
+        onClick: () => onNavigate && onNavigate('voice'),
+      });
+    } else if (can('buildings') && can('owners')) {
+      kpiCards.push({
+        key: 'buildings-secondary',
+        label: 'Canonical Buildings',
+        value: Number(portfolio?.buildingsCount || 0).toLocaleString(),
+        subtitle: 'Indexed Dubai towers & projects',
+        loading: loadingPortfolio,
+        onClick: () => onNavigate && onNavigate('buildings'),
+      });
+    }
+
+    if (can('listing')) {
+      kpiCards.push({
+        key: 'listing',
+        label: 'Listings Studio',
+        value: Number(listings?.totalCount || 0).toLocaleString(),
+        subtitle: `Active: ${listings?.activeCount || 0} · Completed: ${listings?.completedCount || 0}`,
+        loading: loadingListings,
+        onClick: () => onNavigate && onNavigate('listing'),
+      });
+    }
+
+    if (can('tickets')) {
+      kpiCards.push({
+        key: 'tickets',
+        label: 'Team Support Inbox',
+        badge: tickets?.unreadCount > 0 ? `${tickets.unreadCount} Unread` : undefined,
+        value: Number(tickets?.openTotal || 0).toLocaleString(),
+        subtitle: `Open: ${tickets?.openCount || 0} · In Progress: ${tickets?.inProgressCount || 0} · Resolved: ${
+          tickets?.resolvedCount || 0
+        }`,
+        loading: loadingTickets,
+        onClick: () => onNavigate && onNavigate('tickets'),
+      });
+    } else if (can('workflows')) {
+      kpiCards.push({
+        key: 'workflows-kpi',
+        label: 'Active Workflows',
+        value: Number(n8nData?.summary?.activeWorkflows || 0).toLocaleString(),
+        subtitle: `Runs today: ${n8nData?.summary?.totalExecutionsToday || 0} · Errors: ${
+          n8nData?.summary?.errorWorkflows || 0
+        }`,
+        loading: loadingN8n,
+        onClick: () => onNavigate && onNavigate('workflows'),
+      });
+    }
   }
 
   const showGovernanceCard = isSuperAdmin || can('roles');
@@ -155,6 +231,10 @@ export default function LeadershipOverview({
               key={card.key}
               label={card.label}
               value={card.value}
+              metrics={card.metrics}
+              description={card.description}
+              ctaLabel={card.ctaLabel}
+              href={card.href}
               subtitle={card.subtitle}
               badge={card.badge}
               loading={card.loading}

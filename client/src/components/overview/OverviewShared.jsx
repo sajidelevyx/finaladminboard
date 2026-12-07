@@ -26,11 +26,116 @@ const ICON_COMPONENTS = {
   Settings,
 };
 
+const METRIC_TONE_CLASSES = {
+  emerald: 'text-emerald-300',
+  amber: 'text-amber-300',
+  gold: 'text-[#e2e0cc]',
+  default: 'text-white',
+};
+
 /**
  * Unified KPI card strictly honoring clickability only when destination is accessible.
+ * Supports optional multi-metric breakdown tiles, action descriptions, and external links.
  */
-export function KpiStatCard({ label, value, subtitle, badge, onClick, loading = false }) {
-  const interactive = typeof onClick === 'function';
+export function KpiStatCard({
+  label,
+  value,
+  subtitle,
+  badge,
+  metrics,
+  description,
+  ctaLabel,
+  href,
+  onClick,
+  loading = false,
+}) {
+  const isExternal = typeof href === 'string' && href.length > 0;
+  const interactive = isExternal || typeof onClick === 'function';
+
+  const content = (
+    <>
+      <div className="flex items-start justify-between gap-2 mb-2">
+        <span className="text-xs font-semibold text-[#94a3b8] group-hover:text-slate-200 transition-colors">
+          {label}
+        </span>
+        {badge && (
+          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-[#b7a990]/15 text-[#e2e0cc] border border-[#b7a990]/30 shrink-0">
+            {badge}
+          </span>
+        )}
+      </div>
+
+      {loading ? (
+        <div className="h-12 w-full rounded-lg bg-white/10 animate-pulse my-2" />
+      ) : Array.isArray(metrics) && metrics.length > 0 ? (
+        <div
+          className={`grid my-1.5 ${
+            metrics.length === 3 ? 'grid-cols-3 gap-2' : metrics.length === 2 ? 'grid-cols-2 gap-3' : 'grid-cols-1 gap-3'
+          }`}
+        >
+          {metrics.map((m) => (
+            <div key={m.label} className="min-w-0">
+              <div className="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 truncate" title={m.label}>
+                {m.label}
+              </div>
+              <div
+                className={`${
+                  metrics.length >= 3 ? 'text-base sm:text-[17px]' : 'text-xl sm:text-2xl'
+                } font-bold tracking-tight mt-1 font-sans tabular-nums truncate ${
+                  METRIC_TONE_CLASSES[m.tone] || METRIC_TONE_CLASSES.default
+                }`}
+                title={String(m.value)}
+              >
+                {m.value}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : description ? (
+        <div className="my-1.5 text-sm font-medium text-slate-200 leading-relaxed">
+          {description}
+        </div>
+      ) : (
+        <div className="text-3xl sm:text-4xl font-bold text-white tracking-tight my-1.5 font-sans tabular-nums">
+          {value}
+        </div>
+      )}
+
+      {ctaLabel ? (
+        <div className="mt-3 pt-3 border-t border-white/10 flex items-center justify-between text-xs font-semibold text-[#e2e0cc] group-hover:text-white transition-colors">
+          <span>{ctaLabel}</span>
+          {isExternal ? (
+            <ExternalLink className="w-3.5 h-3.5 text-[#b7a990] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform shrink-0" />
+          ) : (
+            <ChevronRight className="w-3.5 h-3.5 text-[#b7a990] group-hover:translate-x-0.5 transition-transform shrink-0" />
+          )}
+        </div>
+      ) : subtitle ? (
+        <div className="text-[11px] text-slate-400 font-medium leading-snug mt-1.5 pt-2.5 border-t border-white/[0.06] flex items-end justify-between gap-2">
+          <span className="break-words tabular-nums">{subtitle}</span>
+          {isExternal ? (
+            <ExternalLink className="w-3.5 h-3.5 text-slate-500 group-hover:text-[#b7a990] transition-colors shrink-0 mb-0.5" />
+          ) : interactive ? (
+            <ChevronRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-[#b7a990] group-hover:translate-x-0.5 transition-all shrink-0 mb-0.5" />
+          ) : null}
+        </div>
+      ) : null}
+    </>
+  );
+
+  if (isExternal) {
+    return (
+      <a
+        href={href}
+        target="_blank"
+        rel="noreferrer"
+        className="ds-card p-6 flex flex-col justify-between ds-card-interactive cursor-pointer group"
+      >
+        {content}
+      </a>
+    );
+  }
+
   return (
     <div
       onClick={interactive ? onClick : undefined}
@@ -50,33 +155,7 @@ export function KpiStatCard({ label, value, subtitle, badge, onClick, loading = 
         interactive ? 'ds-card-interactive cursor-pointer group' : ''
       }`}
     >
-      <div className="flex items-start justify-between gap-2 mb-1">
-        <span className="text-xs font-semibold text-[#94a3b8] group-hover:text-slate-200 transition-colors">
-          {label}
-        </span>
-        {badge && (
-          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-[#b7a990]/15 text-[#e2e0cc] border border-[#b7a990]/30 shrink-0">
-            {badge}
-          </span>
-        )}
-      </div>
-
-      {loading ? (
-        <div className="h-9 w-28 rounded-lg bg-white/10 animate-pulse my-2" />
-      ) : (
-        <div className="text-3xl sm:text-4xl font-bold text-white tracking-tight my-1.5 font-sans tabular-nums">
-          {value}
-        </div>
-      )}
-
-      {subtitle ? (
-        <div className="text-[11px] text-slate-400 font-medium leading-snug mt-0.5 flex items-end justify-between gap-2">
-          <span className="break-words">{subtitle}</span>
-          {interactive && (
-            <ChevronRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-[#b7a990] group-hover:translate-x-0.5 transition-all shrink-0 mb-0.5" />
-          )}
-        </div>
-      ) : null}
+      {content}
     </div>
   );
 }

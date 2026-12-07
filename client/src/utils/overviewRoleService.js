@@ -6,6 +6,11 @@ import { activityService } from './activityService';
 import { ticketService } from './ticketService';
 import { authService } from './authService';
 import { normalizeRole } from './featureAccessService';
+import { getDateRange, triggerBackgroundVapiSync } from './voiceAgentService';
+
+const BITRIX_DIRECT_BASE = 'https://crm.asquared.ae/rest/6/se51vx22azw2dq1s/';
+export const BITRIX_PROPERTY_LISTINGS_URL = 'https://crm.asquared.ae/crm/type/1096/list/category/0/';
+export const TRANSACTIONAL_DASHBOARD_URL = 'https://transactionaldashboard.asquared.ae/';
 
 const PORTFOLIO_CACHE_TTL = 5 * 60 * 1000;
 let _portfolioCache = null;
@@ -288,5 +293,157 @@ export async function fetchTeamRoleSummary() {
   } catch (err) {
     console.warn('Failed to summarize team roles:', err);
     return { totalUsers: 0, superadmins: 0, admins: 0, agents: 0 };
+  }
+}
+
+/**
+ * Fetch lightweight daily-reset + all-time voice call & cost summary for SuperAdmin Overview.
+ * Synchronizes today's Vapi calls in the background and computes cost per call.
+ */
+export async function fetchSuperadminVoiceSummary(selectedDate = null) {
+  const todayDubai = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(new Date());
+  const targetDate = selectedDate || todayDubai;
+  const { start, end } = getDateRange({ timeFilter: 'Daily', selectedDate: targetDate });
+
+  if (targetDate === todayDubai) {
+    triggerBackgroundVapiSync(todayDubai);
+  }
+
+  try {
+    const res = await fetch(`${SUPABASE_BASE_URL}/rpc/get_superadmin_voice_summary`, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_KEY,
+        Authorization: `Bearer ${SUPABASE_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        p_start_time: start || null,
+        p_end_time: end || null,
+      }),
+    });
+
+    if (!res.ok) {
+      throw new Error(`RPC error (${res.status})`);
+    }
+
+    const data = await res.json();
+    const dailyCalls = Number(data?.daily_calls || 0);
+    const dailyCost = Number(data?.daily_cost || 0);
+    const allTimeCalls = Number(data?.all_time_calls || 0);
+    const allTimeCost = Number(data?.all_time_cost || 0);
+
+    return {
+      dailyCalls,
+      dailyCost,
+      dailyCostPerCall: dailyCalls > 0 ? dailyCost / dailyCalls : 0,
+      allTimeCalls,
+      allTimeCost,
+      allTimeCostPerCall: allTimeCalls > 0 ? allTimeCost / allTimeCalls : 0,
+      dateLabel: targetDate,
+    };
+  } catch (err) {
+    console.warn('Failed to load SuperAdmin voice summary:', err);
+    return {
+      dailyCalls: 0,
+      dailyCost: 0,
+      dailyCostPerCall: 0,
+      allTimeCalls: 0,
+      allTimeCost: 0,
+      allTimeCostPerCall: 0,
+      dateLabel: targetDate,
+    };
+  }
+}
+
+function summarizeBitrixListingItems(items) {
+  let activeCount = 0;
+  let publishedCount = 0;
+  let pipelineCount = 0;
+
+  for (const item of items) {
+    const stage = String(item?.stageId || '').toUpperCase();
+    const isInactive =
+      stage.endsWith(':FAIL') ||
+      stage.endsWith(':SAVED_AS_DRAFT') ||
+      stage.endsWith(':ERRORS_IN_LISTING');
+    if (isInactive) continue;
+
+    activeCount += 1;
+    if (stage.endsWith(':LISTING_PUBLISHED') || stage.endsWith(':SUCCESS')) {
+      publishedCount += 1;
+    } else {
+      pipelineCount += 1;
+    }
+  }
+
+  return {
+    activeCount,
+    publishedCount,
+    pipelineCount,
+    totalItems: items.length,
+    source: 'bitrix_spa_1096',
+  };
+}
+
+/**
+ * Fetch live active property listings count from Bitrix24 Property Listings SPA (entityTypeId 1096).
+ * Tries same-origin PHP proxy first, with direct Bitrix REST fallback.
+ */
+export async function fetchBitrixActiveListings() {
+  const isLocal =
+    typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname);
+
+  const proxyUrls = isLocal
+    ? ['https://dashboard.asquared.ae/dashboard/api_activity.php?action=get_active_listings']
+    : [
+        '/api_activity.php?action=get_active_listings',
+        '/dashboard/api_activity.php?action=get_active_listings',
+      ];
+
+  for (const url of proxyUrls) {
+    try {
+      const res = await fetch(url, { headers: { Accept: 'application/json' } });
+      if (res.ok) {
+        const json = await res.json();
+        if (json?.success && typeof json.activeCount === 'number') {
+          return {
+            activeCount: json.activeCount,
+            publishedCount: Number(json.publishedCount || 0),
+            pipelineCount: Number(json.pipelineCount || 0),
+            totalItems: Number(json.totalItems || json.activeCount),
+            source: json.source || 'bitrix_spa_1096',
+          };
+        }
+      }
+    } catch (e) {
+      // Fall through to next endpoint or direct Bitrix REST
+    }
+  }
+
+  try {
+    const allItems = [];
+    let start = 0;
+    for (let page = 0; page < 10; page += 1) {
+      const url = `${BITRIX_DIRECT_BASE}crm.item.list.json?entityTypeId=1096&select[]=id&select[]=title&select[]=stageId&start=${start}`;
+      const res = await fetch(url);
+      if (!res.ok) break;
+      const json = await res.json();
+      const batch = Array.isArray(json?.result?.items) ? json.result.items : [];
+      allItems.push(...batch);
+      if (!json?.next || batch.length < 50) break;
+      start = Number(json.next);
+    }
+    return summarizeBitrixListingItems(allItems);
+  } catch (err) {
+    console.warn('Failed to fetch Bitrix active listings:', err);
+    return {
+      activeCount: 0,
+      publishedCount: 0,
+      pipelineCount: 0,
+      totalItems: 0,
+      source: 'bitrix_spa_1096',
+      error: err.message,
+    };
   }
 }
