@@ -69,7 +69,7 @@ export default function LeadershipOverview({
 
       kpiCards.push({
         key: 'superadmin-voice-cost',
-        label: 'Voice Calls & Spend (Today)',
+        label: 'Voice Calls',
         badge: 'Daily Reset',
         metrics: [
           { label: 'Total Calls', value: dailyCalls.toLocaleString(), tone: 'default' },
@@ -111,7 +111,7 @@ export default function LeadershipOverview({
         label: 'Support Tickets',
         badge: tickets?.unreadCount > 0 ? `${tickets.unreadCount} Unread` : 'Support',
         metrics: [
-          { label: 'Total', value: totalTickets.toLocaleString(), tone: 'default' },
+          { label: 'Total Tickets', value: totalTickets.toLocaleString(), tone: 'default' },
           { label: 'Resolved', value: resolvedCount.toLocaleString(), tone: 'emerald' },
           { label: 'Unresolved', value: unresolvedCount.toLocaleString(), tone: 'amber' },
         ],

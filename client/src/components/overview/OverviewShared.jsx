@@ -66,28 +66,21 @@ export function KpiStatCard({
       </div>
 
       {loading ? (
-        <div className="h-12 w-full rounded-lg bg-white/10 animate-pulse my-2" />
+        <div className="h-16 w-full rounded-lg bg-white/10 animate-pulse my-2" />
       ) : Array.isArray(metrics) && metrics.length > 0 ? (
-        <div
-          className={`grid my-1.5 ${
-            metrics.length === 3 ? 'grid-cols-3 gap-2' : metrics.length === 2 ? 'grid-cols-2 gap-3' : 'grid-cols-1 gap-3'
-          }`}
-        >
+        <div className="space-y-2 my-1">
           {metrics.map((m) => (
-            <div key={m.label} className="min-w-0">
-              <div className="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 truncate" title={m.label}>
+            <div key={m.label} className="flex items-baseline justify-between gap-3">
+              <span className="text-xs font-medium text-slate-400 whitespace-nowrap">
                 {m.label}
-              </div>
-              <div
-                className={`${
-                  metrics.length >= 3 ? 'text-base sm:text-[17px]' : 'text-xl sm:text-2xl'
-                } font-bold tracking-tight mt-1 font-sans tabular-nums truncate ${
+              </span>
+              <span
+                className={`text-lg font-bold tracking-tight font-sans tabular-nums whitespace-nowrap ${
                   METRIC_TONE_CLASSES[m.tone] || METRIC_TONE_CLASSES.default
                 }`}
-                title={String(m.value)}
               >
                 {m.value}
-              </div>
+              </span>
             </div>
           ))}
         </div>
