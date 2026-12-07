@@ -77,7 +77,7 @@ export default function LeadershipOverview({
         ],
         subtitle:
           allTimeCalls > 0
-            ? `All-Time: ${allTimeCalls.toLocaleString()} · ${formatUsd(allTimeCost, 2)}`
+            ? `All: ${allTimeCalls.toLocaleString()} · ${formatUsd(allTimeCost, 2)}`
             : 'Daily · Dubai GST',
         loading: loadingVoiceSummary,
         onClick: () => onNavigate && onNavigate('voice'),
