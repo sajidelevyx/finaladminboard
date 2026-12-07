@@ -53,7 +53,6 @@ export default function AgentWorkbench({
     kpiCards.push({
       key: 'pipeline',
       label: 'My Bitrix Pipeline',
-      badge: pipeline?.unlinked ? 'Unlinked' : 'Live CRM',
       value: loadingPipeline
         ? '—'
         : pipeline?.unlinked
@@ -69,7 +68,6 @@ export default function AgentWorkbench({
     kpiCards.push({
       key: 'owners',
       label: 'Reachable Owners',
-      badge: 'Verified',
       value: Number(portfolio?.reachableOwnersCount || 0).toLocaleString(),
       subtitle: `of ${Number(portfolio?.verifiedOwnersCount || 0).toLocaleString()} verified owners`,
       loading: loadingPortfolio,
@@ -79,7 +77,6 @@ export default function AgentWorkbench({
     kpiCards.push({
       key: 'buildings',
       label: 'Canonical Buildings',
-      badge: 'Directory',
       value: Number(portfolio?.buildingsCount || 0).toLocaleString(),
       subtitle: 'Dubai towers & communities',
       loading: loadingPortfolio,
@@ -92,7 +89,7 @@ export default function AgentWorkbench({
       key: 'listing',
       label: 'Listings Studio',
       value: Number(listings?.totalCount || 0).toLocaleString(),
-      subtitle: `Assigned to you: ${listings?.assignedCount || 0} · Active: ${listings?.activeCount || 0}`,
+      subtitle: `${listings?.assignedCount || 0} assigned · ${listings?.activeCount || 0} active`,
       loading: loadingListings,
       onClick: () => onNavigate && onNavigate('listing'),
     });
@@ -102,9 +99,9 @@ export default function AgentWorkbench({
     kpiCards.push({
       key: 'tickets',
       label: 'My Open Tickets',
-      badge: tickets?.unreadCount > 0 ? `${tickets.unreadCount} New Reply` : undefined,
+      badge: tickets?.unreadCount > 0 ? `${tickets.unreadCount} unread` : undefined,
       value: Number(tickets?.openTotal || 0).toLocaleString(),
-      subtitle: `Resolved: ${tickets?.resolvedCount || 0} · Total logged: ${tickets?.total || 0}`,
+      subtitle: `${tickets?.resolvedCount || 0} resolved · ${tickets?.total || 0} total`,
       loading: loadingTickets,
       onClick: () => onNavigate && onNavigate('tickets'),
     });
@@ -174,11 +171,11 @@ export default function AgentWorkbench({
                       <h3 className="text-lg font-bold text-white tracking-tight truncate">
                         My Priority Follow-Ups
                       </h3>
-                      <p className="text-[11px] text-slate-400 truncate">
-                        {pipeline?.matchedAgent
-                          ? `Synced Bitrix24 Telesales · ${pipeline.matchedAgent.name}`
-                          : 'Assigned Bitrix24 owner leads requiring callback'}
-                      </p>
+                      {pipeline?.matchedAgent?.name && (
+                        <p className="text-[11px] text-slate-400 truncate">
+                          {pipeline.matchedAgent.name}
+                        </p>
+                      )}
                     </div>
                   </div>
 
@@ -394,12 +391,11 @@ export default function AgentWorkbench({
         />
       )}
 
-      {/* Permitted Advisor Modules */}
+      {/* Workspace Shortcuts */}
       <QuickAccessStrip
         can={can}
         onNavigate={onNavigate}
-        onOpenRaiseTicket={onOpenRaiseTicket}
-        excludeKeys={['overview', 'settings']}
+        excludeKeys={['overview', 'tickets', 'settings']}
       />
     </div>
   );

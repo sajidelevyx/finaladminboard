@@ -176,7 +176,7 @@ export function SupportQueueCard({
           <div className="min-w-0">
             <h3 className="text-base font-bold text-white tracking-tight leading-tight">{title}</h3>
             <p className="text-[11px] text-slate-400 tabular-nums mt-0.5">
-              {openTotal} active · {unreadCount} unread · {resolvedCount} resolved
+              {openTotal} active · {resolvedCount} resolved{unreadCount > 0 ? ` · ${unreadCount} unread` : ''}
             </p>
           </div>
         </div>
@@ -212,12 +212,7 @@ export function SupportQueueCard({
       ) : recentTickets.length === 0 ? (
         <div className="p-6 text-center ds-subcard text-slate-400 text-xs flex flex-col items-center gap-2">
           <CheckCircle2 className="w-6 h-6 text-emerald-400/80" />
-          <p className="font-semibold text-white">No Tickets Logged Yet</p>
-          <p className="text-slate-400">
-            {isAdminRole
-              ? 'All incoming team support requests have been resolved.'
-              : 'Need help with data, CRM access, or a bug? Raise a ticket anytime.'}
-          </p>
+          <p className="font-semibold text-white">No Pending Support Tickets</p>
         </div>
       ) : (
         <div className="space-y-2.5">
@@ -289,11 +284,10 @@ export function ListingsPulseCard({
           </div>
           <div className="min-w-0">
             <h3 className="text-base font-bold text-white tracking-tight leading-tight">
-              {prioritizeMine ? 'Recent Studio Listings' : 'Listings Studio Pulse'}
+              {prioritizeMine ? 'Recent Studio Listings' : 'Listings Studio'}
             </h3>
             <p className="text-[11px] text-slate-400 tabular-nums mt-0.5">
-              {totalCount} total · {activeCount} active · {completedCount} completed
-              {prioritizeMine && assignedCount > 0 ? ` · ${assignedCount} yours` : ''}
+              {totalCount} listings{prioritizeMine && assignedCount > 0 ? ` · ${assignedCount} assigned` : ''}
             </p>
           </div>
         </div>
@@ -366,34 +360,21 @@ export function ListingsPulseCard({
 /**
  * Permitted modules quick launcher strictly filtered by active role permissions.
  */
-export function QuickAccessStrip({ can, onNavigate, onOpenRaiseTicket, excludeKeys = ['overview', 'tickets', 'settings'] }) {
+export function QuickAccessStrip({ can, onNavigate, excludeKeys = ['overview', 'tickets', 'settings'] }) {
   const allowedTools = FEATURE_SECTIONS.flatMap((section) =>
     section.features.filter(
       (f) => !excludeKeys.includes(f.key) && can(f.key)
     )
   );
 
-  if (allowedTools.length === 0 && !can('tickets')) {
+  if (allowedTools.length === 0) {
     return null;
   }
 
   return (
     <div className="ds-card p-5 sm:p-6">
       <div className="flex items-center justify-between gap-3 mb-4">
-        <div>
-          <h3 className="text-sm font-bold text-white tracking-tight">Permitted Workspace Modules</h3>
-          <p className="text-[11px] text-slate-400">Quick shortcuts filtered to your active role permissions</p>
-        </div>
-        {can('tickets') && onOpenRaiseTicket && (
-          <button
-            type="button"
-            onClick={onOpenRaiseTicket}
-            className="ds-btn-secondary text-xs shrink-0"
-          >
-            <LifeBuoy className="w-3.5 h-3.5 text-[#b7a990]" />
-            <span>Raise Support Ticket</span>
-          </button>
-        )}
+        <h3 className="text-sm font-bold text-white tracking-tight">Workspace Modules</h3>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -412,10 +393,7 @@ export function QuickAccessStrip({ can, onNavigate, onOpenRaiseTicket, excludeKe
                   <div className="w-8 h-8 rounded-lg bg-[#122238] border border-[#b7a990]/25 flex items-center justify-center text-[#b7a990] shrink-0">
                     <IconComp className="w-4 h-4" />
                   </div>
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold text-white group-hover:text-[#e2e0cc] truncate">{tool.label}</div>
-                    <div className="text-[10px] text-slate-400 truncate">DLD Portal</div>
-                  </div>
+                  <div className="text-xs font-bold text-white group-hover:text-[#e2e0cc] truncate">{tool.label}</div>
                 </div>
                 <ExternalLink className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#b7a990] shrink-0" />
               </a>
@@ -433,10 +411,7 @@ export function QuickAccessStrip({ can, onNavigate, onOpenRaiseTicket, excludeKe
                 <div className="w-8 h-8 rounded-lg bg-[#122238] border border-[#b7a990]/25 flex items-center justify-center text-[#b7a990] shrink-0">
                   <IconComp className="w-4 h-4" />
                 </div>
-                <div className="min-w-0">
-                  <div className="text-xs font-bold text-white group-hover:text-[#e2e0cc] truncate">{tool.label}</div>
-                  <div className="text-[10px] text-slate-400 truncate">{tool.description}</div>
-                </div>
+                <div className="text-xs font-bold text-white group-hover:text-[#e2e0cc] truncate">{tool.label}</div>
               </div>
               <ChevronRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-[#b7a990] shrink-0" />
             </button>
@@ -469,7 +444,6 @@ export function VoiceImmediateActionCard({
           </div>
           <div>
             <h3 className="text-lg font-bold text-white tracking-tight">Immediate Action Required</h3>
-            <p className="text-[11px] text-slate-400">Priority callbacks surfaced from AI Voice dialers</p>
           </div>
         </div>
 
@@ -585,7 +559,6 @@ export function VoiceFleetCard({ agents = [], onNavigate }) {
           </div>
           <div>
             <h3 className="text-lg font-bold text-white tracking-tight">Voice Agents</h3>
-            <p className="text-[11px] text-slate-400">Live outbound dialer fleet activity for today</p>
           </div>
         </div>
 
@@ -667,7 +640,8 @@ export function WorkflowsOverviewCard({
           <div>
             <h3 className="text-lg font-bold text-white tracking-tight">Automated Workflows</h3>
             <p className="text-[11px] text-slate-400 tabular-nums">
-              {summary.activeWorkflows || 0} active · {summary.healthyWorkflows || 0} healthy · {summary.errorWorkflows || 0} with errors · {summary.totalExecutionsToday || 0} runs today
+              {summary.activeWorkflows || 0} active · {summary.totalExecutionsToday || 0} runs today
+              {(summary.errorWorkflows || 0) > 0 ? ` · ${summary.errorWorkflows} with errors` : ''}
             </p>
           </div>
         </div>

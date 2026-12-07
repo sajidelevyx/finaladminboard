@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShieldAlert, Building2, Sparkles, ChevronRight, Users } from 'lucide-react';
+import { ShieldAlert, ChevronRight } from 'lucide-react';
 import {
   BITRIX_PROPERTY_LISTINGS_URL,
   TRANSACTIONAL_DASHBOARD_URL,
@@ -70,7 +70,6 @@ export default function LeadershipOverview({
       kpiCards.push({
         key: 'superadmin-voice-cost',
         label: 'Voice Calls',
-        badge: 'Daily Reset',
         metrics: [
           { label: 'Total Calls', value: dailyCalls.toLocaleString(), tone: 'default' },
           { label: 'Total Cost', value: formatUsd(dailyCost, 2), tone: 'gold' },
@@ -78,8 +77,8 @@ export default function LeadershipOverview({
         ],
         subtitle:
           allTimeCalls > 0
-            ? `All-Time: ${allTimeCalls.toLocaleString()} calls · ${formatUsd(allTimeCost, 2)} (${formatUsd(allTimePerCall, 4)}/call)`
-            : 'Syncs daily · Dubai GST',
+            ? `All-Time: ${allTimeCalls.toLocaleString()} · ${formatUsd(allTimeCost, 2)} (${formatUsd(allTimePerCall, 4)}/call)`
+            : 'Daily · Dubai GST',
         loading: loadingVoiceSummary,
         onClick: () => onNavigate && onNavigate('voice'),
       });
@@ -93,9 +92,8 @@ export default function LeadershipOverview({
       kpiCards.push({
         key: 'superadmin-live-listings',
         label: 'Live Listings',
-        badge: 'Bitrix24',
         value: activeListings.toLocaleString(),
-        subtitle: `Published: ${published.toLocaleString()} · In Pipeline: ${pipeline.toLocaleString()} · Bitrix SPA 1096`,
+        subtitle: `${published.toLocaleString()} published · ${pipeline.toLocaleString()} in pipeline`,
         loading: loadingBitrixListings,
         href: BITRIX_PROPERTY_LISTINGS_URL,
       });
@@ -109,13 +107,13 @@ export default function LeadershipOverview({
       kpiCards.push({
         key: 'superadmin-tickets',
         label: 'Support Tickets',
-        badge: tickets?.unreadCount > 0 ? `${tickets.unreadCount} Unread` : 'Support',
+        badge: tickets?.unreadCount > 0 ? `${tickets.unreadCount} unread` : undefined,
         metrics: [
-          { label: 'Total Tickets', value: totalTickets.toLocaleString(), tone: 'default' },
+          { label: 'Total', value: totalTickets.toLocaleString(), tone: 'default' },
           { label: 'Resolved', value: resolvedCount.toLocaleString(), tone: 'emerald' },
           { label: 'Unresolved', value: unresolvedCount.toLocaleString(), tone: 'amber' },
         ],
-        subtitle: `Open: ${tickets?.openCount || 0} · In Progress: ${tickets?.inProgressCount || 0}`,
+        subtitle: `${tickets?.openCount || 0} open · ${tickets?.inProgressCount || 0} in progress`,
         loading: loadingTickets,
         onClick: () => onNavigate && onNavigate('tickets'),
       });
@@ -125,9 +123,8 @@ export default function LeadershipOverview({
       kpiCards.push({
         key: 'superadmin-transactions',
         label: 'Transactional Dashboard',
-        badge: 'DLD Portal',
-        description: 'Open the dedicated Dubai Land Department market & historical transactions portal.',
-        ctaLabel: 'Open Portal',
+        description: 'Dubai Land Department market & historical sales analytics.',
+        ctaLabel: 'Open Dashboard',
         href: TRANSACTIONAL_DASHBOARD_URL,
       });
     }
@@ -135,20 +132,18 @@ export default function LeadershipOverview({
     if (can('owners')) {
       kpiCards.push({
         key: 'owners-ops',
-        label: 'Reachable Verified Owners',
-        badge: 'Verified',
+        label: 'Reachable Owners',
         value: Number(portfolio?.reachableOwnersCount || 0).toLocaleString(),
-        subtitle: `of ${Number(portfolio?.verifiedOwnersCount || 0).toLocaleString()} verified canonical owners`,
+        subtitle: `of ${Number(portfolio?.verifiedOwnersCount || 0).toLocaleString()} verified`,
         loading: loadingPortfolio,
         onClick: () => onNavigate && onNavigate('owners'),
       });
     } else if (can('buildings')) {
       kpiCards.push({
         key: 'buildings-fallback',
-        label: 'Canonical Buildings',
-        badge: 'Portfolio',
+        label: 'Buildings',
         value: Number(portfolio?.buildingsCount || 0).toLocaleString(),
-        subtitle: 'Dubai residential & commercial towers',
+        subtitle: 'Dubai towers & projects',
         loading: loadingPortfolio,
         onClick: () => onNavigate && onNavigate('buildings'),
       });
@@ -158,17 +153,16 @@ export default function LeadershipOverview({
       kpiCards.push({
         key: 'voice',
         label: 'Voice Calls Today',
-        badge: 'AI Voice',
         value: Number(voiceData?.totalCallsToday || 0).toLocaleString(),
-        subtitle: `Connected: ${Number(voiceData?.answeredCallsToday || 0).toLocaleString()} · Qualified: ${Number(
+        subtitle: `${Number(voiceData?.answeredCallsToday || 0).toLocaleString()} connected · ${Number(
           voiceData?.qualifiedLeadsToday || 0
-        ).toLocaleString()}`,
+        ).toLocaleString()} qualified`,
         onClick: () => onNavigate && onNavigate('voice'),
       });
     } else if (can('buildings') && can('owners')) {
       kpiCards.push({
         key: 'buildings-secondary',
-        label: 'Canonical Buildings',
+        label: 'Buildings',
         value: Number(portfolio?.buildingsCount || 0).toLocaleString(),
         subtitle: 'Indexed Dubai towers & projects',
         loading: loadingPortfolio,
@@ -181,7 +175,7 @@ export default function LeadershipOverview({
         key: 'listing',
         label: 'Listings Studio',
         value: Number(listings?.totalCount || 0).toLocaleString(),
-        subtitle: `Active: ${listings?.activeCount || 0} · Completed: ${listings?.completedCount || 0}`,
+        subtitle: `${listings?.activeCount || 0} active · ${listings?.completedCount || 0} completed`,
         loading: loadingListings,
         onClick: () => onNavigate && onNavigate('listing'),
       });
@@ -190,12 +184,10 @@ export default function LeadershipOverview({
     if (can('tickets')) {
       kpiCards.push({
         key: 'tickets',
-        label: 'Team Support Inbox',
-        badge: tickets?.unreadCount > 0 ? `${tickets.unreadCount} Unread` : undefined,
+        label: 'Support Inbox',
+        badge: tickets?.unreadCount > 0 ? `${tickets.unreadCount} unread` : undefined,
         value: Number(tickets?.openTotal || 0).toLocaleString(),
-        subtitle: `Open: ${tickets?.openCount || 0} · In Progress: ${tickets?.inProgressCount || 0} · Resolved: ${
-          tickets?.resolvedCount || 0
-        }`,
+        subtitle: `${tickets?.openCount || 0} open · ${tickets?.resolvedCount || 0} resolved`,
         loading: loadingTickets,
         onClick: () => onNavigate && onNavigate('tickets'),
       });
@@ -204,9 +196,7 @@ export default function LeadershipOverview({
         key: 'workflows-kpi',
         label: 'Active Workflows',
         value: Number(n8nData?.summary?.activeWorkflows || 0).toLocaleString(),
-        subtitle: `Runs today: ${n8nData?.summary?.totalExecutionsToday || 0} · Errors: ${
-          n8nData?.summary?.errorWorkflows || 0
-        }`,
+        subtitle: `${n8nData?.summary?.totalExecutionsToday || 0} runs today`,
         loading: loadingN8n,
         onClick: () => onNavigate && onNavigate('workflows'),
       });
@@ -290,12 +280,9 @@ export default function LeadershipOverview({
                       <div className="p-2 rounded-xl bg-[#122238] border border-[#b7a990]/30 text-[#b7a990]">
                         <ShieldAlert className="w-4 h-4" />
                       </div>
-                      <div>
-                        <h3 className="text-base font-bold text-white tracking-tight">
-                          {isSuperAdmin ? 'Platform Governance' : 'Team & Access Directory'}
-                        </h3>
-                        <p className="text-[11px] text-slate-400">Live account distribution & portfolio index</p>
-                      </div>
+                      <h3 className="text-base font-bold text-white tracking-tight">
+                        Team &amp; Roles
+                      </h3>
                     </div>
                     {can('roles') && (
                       <button
@@ -309,7 +296,7 @@ export default function LeadershipOverview({
                     )}
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2.5 mb-3">
+                  <div className="grid grid-cols-3 gap-2.5">
                     {[
                       { label: 'SuperAdmin', val: teamSummary?.superadmins ?? 0 },
                       { label: 'Admin', val: teamSummary?.admins ?? 0 },
@@ -322,48 +309,6 @@ export default function LeadershipOverview({
                         </div>
                       </div>
                     ))}
-                  </div>
-
-                  <div className="flex items-center gap-2 flex-wrap pt-1">
-                    {can('buildings') && (
-                      <button
-                        type="button"
-                        onClick={() => onNavigate && onNavigate('buildings')}
-                        className="flex-1 min-w-[140px] p-2.5 ds-subcard ds-subcard-interactive flex items-center justify-between text-xs cursor-pointer"
-                      >
-                        <span className="inline-flex items-center gap-1.5 text-slate-200 font-semibold">
-                          <Building2 className="w-3.5 h-3.5 text-[#b7a990]" />
-                          {Number(portfolio?.buildingsCount || 0).toLocaleString()} Buildings
-                        </span>
-                        <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
-                      </button>
-                    )}
-                    {can('leads') && (
-                      <button
-                        type="button"
-                        onClick={() => onNavigate && onNavigate('leads')}
-                        className="flex-1 min-w-[140px] p-2.5 ds-subcard ds-subcard-interactive flex items-center justify-between text-xs cursor-pointer"
-                      >
-                        <span className="inline-flex items-center gap-1.5 text-slate-200 font-semibold">
-                          <Sparkles className="w-3.5 h-3.5 text-[#b7a990]" />
-                          Data Cleaning
-                        </span>
-                        <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
-                      </button>
-                    )}
-                    {can('owners') && (
-                      <button
-                        type="button"
-                        onClick={() => onNavigate && onNavigate('owners')}
-                        className="flex-1 min-w-[140px] p-2.5 ds-subcard ds-subcard-interactive flex items-center justify-between text-xs cursor-pointer"
-                      >
-                        <span className="inline-flex items-center gap-1.5 text-slate-200 font-semibold">
-                          <Users className="w-3.5 h-3.5 text-[#b7a990]" />
-                          Verified Owners
-                        </span>
-                        <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
-                      </button>
-                    )}
                   </div>
                 </div>
               )}
@@ -400,12 +345,11 @@ export default function LeadershipOverview({
         />
       )}
 
-      {/* Permitted Workspace Modules Strip */}
+      {/* Workspace Shortcuts */}
       <QuickAccessStrip
         can={can}
         onNavigate={onNavigate}
-        onOpenRaiseTicket={onOpenRaiseTicket}
-        excludeKeys={['overview', 'settings']}
+        excludeKeys={['overview', 'tickets', 'settings']}
       />
     </div>
   );

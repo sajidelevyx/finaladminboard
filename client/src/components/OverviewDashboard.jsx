@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { RefreshCw, LifeBuoy, Eye, Shield } from 'lucide-react';
+import { RefreshCw, Eye } from 'lucide-react';
 import {
   fetchVoiceOverview,
   fetchImmediateActivities,
@@ -28,21 +28,6 @@ import { TICKETS_UPDATED_EVENT } from '../utils/ticketService';
 import AgentWorkbench from './overview/AgentWorkbench';
 import LeadershipOverview from './overview/LeadershipOverview';
 
-const ROLE_META = {
-  superadmin: {
-    badge: 'Executive Command',
-    subtitle: 'Full portfolio, AI voice fleet, automation telemetry & governance',
-  },
-  admin: {
-    badge: 'Operations Command',
-    subtitle: 'Daily delivery, support triage, listings & permitted telemetry',
-  },
-  agent: {
-    badge: 'Advisor Workbench',
-    subtitle: 'Personal Bitrix follow-ups, reachable owners, listings & support',
-  },
-};
-
 export default function OverviewDashboard({
   currentUser,
   isImpersonating = false,
@@ -59,7 +44,6 @@ export default function OverviewDashboard({
   const telemetryRunIdRef = useRef(0);
 
   const role = normalizeRole(currentUser?.role);
-  const roleMeta = ROLE_META[role] || ROLE_META.agent;
 
   // Build reactive permission map synchronized with Roles -> Feature Visibility
   const permMap = useMemo(() => {
@@ -446,49 +430,27 @@ export default function OverviewDashboard({
 
   return (
     <div className="w-full flex flex-col gap-6 select-text text-white font-sans animate-fade-in pr-1 pb-16">
-      {/* ─── TOP HEADER BAR (ROLE-AWARE) ─────────────────────────────────────── */}
+      {/* ─── TOP HEADER BAR ────────────────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-1">
-        <div>
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <h1 className="ds-page-title">Overview</h1>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-[#183153]/85 text-[#e2e0cc] border border-[#b7a990]/40">
-              <Shield className="w-3 h-3 text-[#b7a990]" />
-              {roleMeta.badge}
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <h1 className="ds-page-title">Overview</h1>
+          {isImpersonating && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/20 text-amber-200 border border-amber-400/40">
+              <Eye className="w-3 h-3" />
+              Preview: {displayName}
             </span>
-            {isImpersonating && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/20 text-amber-200 border border-amber-400/40">
-                <Eye className="w-3 h-3" />
-                Preview: {displayName}
-              </span>
-            )}
-          </div>
-          <p className="text-xs text-slate-400 mt-1">
-            {role === 'agent' ? `Welcome, ${displayName} · ` : ''}
-            {roleMeta.subtitle}
-          </p>
+          )}
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
-          {can('tickets') && onOpenRaiseTicket && (
-            <button
-              type="button"
-              onClick={onOpenRaiseTicket}
-              className="ds-btn-secondary border-[#b7a990]/35 text-[#e2e0cc]"
-            >
-              <LifeBuoy className="w-3.5 h-3.5 text-[#b7a990]" />
-              <span>Raise Ticket</span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={handleRefresh}
-            disabled={refreshing}
-            className="ds-btn-secondary"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 text-[#b7a990] ${refreshing ? 'animate-spin' : ''}`} />
-            <span>{refreshing ? 'Syncing...' : 'Refresh'}</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={handleRefresh}
+          disabled={refreshing}
+          className="ds-btn-secondary self-start sm:self-auto"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 text-[#b7a990] ${refreshing ? 'animate-spin' : ''}`} />
+          <span>{refreshing ? 'Syncing...' : 'Refresh'}</span>
+        </button>
       </div>
 
       {/* ─── ROLE-TAILORED BODY ────────────────────────────────────────────── */}
