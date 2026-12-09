@@ -117,7 +117,7 @@ export default function LeadershipOverview({
     if (can('transactions')) {
       kpiCards.push({
         key: 'superadmin-transactions',
-        label: 'Transactional Dashboard',
+        label: 'DLD Transactions',
         description: 'Dubai Land Department market & historical sales analytics.',
         href: TRANSACTIONAL_DASHBOARD_URL,
       });
