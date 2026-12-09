@@ -61,7 +61,7 @@ function mapRpcRowToOwner(r, canonicalName, fallbackArea, buildingMeta = {}) {
   const floorRank = Number(r.floor_rank ?? 0);
   const sizeMetrics = getVerifiedSizeMetrics(r.verified_size_sqft);
   const rawName = (r.full_name_clean || '').trim();
-  const cleanName = (!rawName || ['_', '-', 'null', 'na', 'n/a'].includes(rawName.toLowerCase()))
+  const cleanName = (!rawName || ['_', '-', 'null', 'na', 'n/a', 'unknown'].includes(rawName.toLowerCase()))
     ? 'Unlisted Owner Name'
     : rawName;
 
@@ -578,7 +578,7 @@ export default function Building360Detail({
             </div>
 
             <div className="min-w-0 flex-1">
-              <h1 className="text-2xl sm:text-4xl font-editorial font-bold text-white tracking-tight leading-tight break-words">
+              <h1 className="text-2xl sm:text-3xl font-editorial font-bold text-white tracking-tight leading-tight break-words">
                 {displayName}
               </h1>
 
@@ -806,15 +806,15 @@ export default function Building360Detail({
           </div>
         ) : viewMode === 'table' ? (
           <div className="overflow-x-auto flex-1 custom-scrollbar">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full min-w-[880px] table-fixed text-left border-collapse">
               <thead className="sticky top-0 z-20 bg-[#071322] backdrop-blur-md shadow-md shadow-black/30">
                 <tr className="border-b border-[#233549] bg-[#071322] text-[11.5px] uppercase font-sans tabular-nums text-slate-400 tracking-wider">
-                  <th className="py-2.5 px-4 w-[14%] bg-[#071322]">Unit &amp; Floor</th>
-                  <th className="py-2.5 px-4 w-[26%] bg-[#071322]">Owner Name</th>
-                  <th className="py-2.5 px-4 w-[14%] bg-[#071322]">Lead ID</th>
-                  <th className="py-2.5 px-4 w-[20%] bg-[#071322]">Direct Contact</th>
-                  <th className="py-2.5 px-4 w-[13%] bg-[#071322]">Classification</th>
-                  <th className="py-2.5 px-4 w-[13%] text-right bg-[#071322] whitespace-nowrap">Actions</th>
+                  <th className="py-2.5 px-3 w-[14%] bg-[#071322]">Unit &amp; Floor</th>
+                  <th className="py-2.5 px-3 w-[24%] bg-[#071322]">Owner Name</th>
+                  <th className="py-2.5 px-3 w-[13%] bg-[#071322]">Lead ID</th>
+                  <th className="py-2.5 px-3 w-[19%] bg-[#071322]">Direct Contact</th>
+                  <th className="py-2.5 px-3 w-[16%] bg-[#071322]">Classification</th>
+                  <th className="py-2.5 px-3 w-[14%] text-right bg-[#071322] whitespace-nowrap">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#1b2b3d] text-xs">
@@ -824,44 +824,44 @@ export default function Building360Detail({
                     className="hover:bg-[#102035] transition-colors group cursor-pointer"
                     onClick={() => handleOpenOwner(owner)}
                   >
-                    <td className="py-2.5 px-4">
-                      <div className="flex items-center gap-2">
+                    <td className="py-2.5 px-3">
+                      <div className="flex items-center gap-1.5 min-w-0">
                         {owner.unit ? (
-                          <span className="font-sans tabular-nums font-bold px-2 py-1 rounded bg-blue-500/20 text-blue-300 border border-blue-500/30 text-[11.5px] whitespace-nowrap">
+                          <span className="font-sans tabular-nums font-bold px-2 py-1 rounded bg-blue-500/20 text-blue-300 border border-blue-500/30 text-[11px] whitespace-nowrap">
                             Unit {owner.unit}
                           </span>
                         ) : (
-                          <span className="font-sans tabular-nums px-2 py-1 rounded bg-white/5 text-slate-400 border border-white/10 text-[11.5px] whitespace-nowrap">
+                          <span className="font-sans tabular-nums px-2 py-1 rounded bg-white/5 text-slate-400 border border-white/10 text-[11px] whitespace-nowrap">
                             —
                           </span>
                         )}
-                        <span className="text-[10px] text-white/40 font-sans tabular-nums whitespace-nowrap">
+                        <span className="text-[10px] text-white/40 font-sans tabular-nums truncate">
                           {owner.floorLabel}
                         </span>
                       </div>
                     </td>
 
-                    <td className="py-2.5 px-4">
-                      <div className="font-bold text-white group-hover:text-blue-300 transition-colors text-[13px] truncate max-w-[280px]">
+                    <td className="py-2.5 px-3">
+                      <div className="font-bold text-white group-hover:text-blue-300 transition-colors text-[13px] truncate" title={owner.name}>
                         {owner.name}
                       </div>
                     </td>
 
-                    <td className="py-2.5 px-4 font-sans tabular-nums text-white/60">
+                    <td className="py-2.5 px-3 font-sans tabular-nums text-white/60 whitespace-nowrap truncate" title={owner.lead_id || owner.sample_owner_id || ''}>
                       {owner.lead_id || owner.sample_owner_id || '—'}
                     </td>
 
-                    <td className="py-2.5 px-4">
+                    <td className="py-2.5 px-3">
                       {owner.isDncSuppressed ? (
-                        <span className="text-xs text-rose-400/85 font-sans">
+                        <span className="text-xs text-rose-400/85 font-sans whitespace-nowrap">
                           Do Not Call
                         </span>
                       ) : owner.hasPhone && owner.phone ? (
                         <button
                           onClick={(e) => copyPhone(owner.phone, e)}
-                          className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-1.5 transition-all cursor-pointer"
+                          className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
                         >
-                          {copiedPhone === owner.phone ? <Check className="w-3.5 h-3.5" /> : <Phone className="w-3.5 h-3.5" />}
+                          {copiedPhone === owner.phone ? <Check className="w-3.5 h-3.5 shrink-0" /> : <Phone className="w-3.5 h-3.5 shrink-0" />}
                           <span className="font-sans tabular-nums">{copiedPhone === owner.phone ? 'Copied!' : owner.phone}</span>
                         </button>
                       ) : (
@@ -871,9 +871,9 @@ export default function Building360Detail({
                       )}
                     </td>
 
-                    <td className="py-2.5 px-4 text-white/70">
-                      <div className="text-[12px] font-medium">{owner.type}</div>
-                      <div className="text-[10.5px] text-white/40 font-sans tabular-nums mt-0.5">
+                    <td className="py-2.5 px-3 text-white/70">
+                      <div className="text-[12px] font-medium truncate">{owner.type}</div>
+                      <div className="text-[10.5px] text-white/40 font-sans tabular-nums mt-0.5 truncate">
                         {owner.isVerifiedSize ? (
                           `${owner.sqft.toLocaleString()} sqft (${owner.sqm} sqm)`
                         ) : (
@@ -882,13 +882,13 @@ export default function Building360Detail({
                       </div>
                     </td>
 
-                    <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                    <td className="py-2.5 px-3 text-right whitespace-nowrap">
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
                           handleOpenOwner(owner);
                         }}
-                        className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#183153] hover:bg-[#203a63] border border-[#b7a990]/40 text-white inline-flex items-center gap-1 whitespace-nowrap shrink-0 shadow-sm transition-all cursor-pointer"
+                        className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[#183153] hover:bg-[#203a63] border border-[#b7a990]/40 text-white inline-flex items-center gap-1 whitespace-nowrap shrink-0 shadow-sm transition-all cursor-pointer"
                       >
                         <span>Owner 360</span>
                         <ChevronRight className="w-3.5 h-3.5 shrink-0" />
