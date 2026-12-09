@@ -63,9 +63,6 @@ export default function LeadershipOverview({
       const dailyCalls = Number(voiceCostSummary?.dailyCalls ?? voiceData?.totalCallsToday ?? 0);
       const dailyCost = Number(voiceCostSummary?.dailyCost || 0);
       const dailyPerCall = Number(voiceCostSummary?.dailyCostPerCall || 0);
-      const allTimeCalls = Number(voiceCostSummary?.allTimeCalls || 0);
-      const allTimeCost = Number(voiceCostSummary?.allTimeCost || 0);
-      const allTimePerCall = Number(voiceCostSummary?.allTimeCostPerCall || 0);
 
       kpiCards.push({
         key: 'superadmin-voice-cost',
@@ -75,10 +72,6 @@ export default function LeadershipOverview({
           { label: 'Total Cost', value: formatUsd(dailyCost, 2), tone: 'gold' },
           { label: 'Cost / Call', value: formatUsd(dailyPerCall, 3), tone: 'emerald' },
         ],
-        subtitle:
-          allTimeCalls > 0
-            ? `All: ${allTimeCalls.toLocaleString()} · ${formatUsd(allTimeCost, 2)}`
-            : 'Daily · Dubai GST',
         loading: loadingVoiceSummary,
         onClick: () => onNavigate && onNavigate('voice'),
       });
@@ -93,7 +86,10 @@ export default function LeadershipOverview({
         key: 'superadmin-live-listings',
         label: 'Live Listings',
         value: activeListings.toLocaleString(),
-        subtitle: `${published.toLocaleString()} published · ${pipeline.toLocaleString()} in pipeline`,
+        metrics: [
+          { label: 'Published', value: published.toLocaleString(), tone: 'emerald' },
+          { label: 'Pipeline', value: pipeline.toLocaleString(), tone: 'gold' },
+        ],
         loading: loadingBitrixListings,
         href: BITRIX_PROPERTY_LISTINGS_URL,
       });
@@ -113,7 +109,6 @@ export default function LeadershipOverview({
           { label: 'Resolved', value: resolvedCount.toLocaleString(), tone: 'emerald' },
           { label: 'Unresolved', value: unresolvedCount.toLocaleString(), tone: 'amber' },
         ],
-        subtitle: `${tickets?.openCount || 0} open · ${tickets?.inProgressCount || 0} in progress`,
         loading: loadingTickets,
         onClick: () => onNavigate && onNavigate('tickets'),
       });
@@ -123,8 +118,7 @@ export default function LeadershipOverview({
       kpiCards.push({
         key: 'superadmin-transactions',
         label: 'Transactional Dashboard',
-        description: 'DLD market & historical sales analytics.',
-        ctaLabel: 'Open Dashboard',
+        description: 'Dubai Land Department market & historical sales analytics.',
         href: TRANSACTIONAL_DASHBOARD_URL,
       });
     }
@@ -134,7 +128,13 @@ export default function LeadershipOverview({
         key: 'owners-ops',
         label: 'Reachable Owners',
         value: Number(portfolio?.reachableOwnersCount || 0).toLocaleString(),
-        subtitle: `of ${Number(portfolio?.verifiedOwnersCount || 0).toLocaleString()} verified`,
+        metrics: [
+          {
+            label: 'Verified',
+            value: Number(portfolio?.verifiedOwnersCount || 0).toLocaleString(),
+            tone: 'emerald',
+          },
+        ],
         loading: loadingPortfolio,
         onClick: () => onNavigate && onNavigate('owners'),
       });
@@ -143,7 +143,6 @@ export default function LeadershipOverview({
         key: 'buildings-fallback',
         label: 'Buildings',
         value: Number(portfolio?.buildingsCount || 0).toLocaleString(),
-        subtitle: 'Dubai towers & projects',
         loading: loadingPortfolio,
         onClick: () => onNavigate && onNavigate('buildings'),
       });
@@ -152,11 +151,20 @@ export default function LeadershipOverview({
     if (can('voice')) {
       kpiCards.push({
         key: 'voice',
-        label: 'Voice Calls Today',
+        label: 'Voice Calls',
         value: Number(voiceData?.totalCallsToday || 0).toLocaleString(),
-        subtitle: `${Number(voiceData?.answeredCallsToday || 0).toLocaleString()} connected · ${Number(
-          voiceData?.qualifiedLeadsToday || 0
-        ).toLocaleString()} qualified`,
+        metrics: [
+          {
+            label: 'Connected',
+            value: Number(voiceData?.answeredCallsToday || 0).toLocaleString(),
+            tone: 'emerald',
+          },
+          {
+            label: 'Qualified',
+            value: Number(voiceData?.qualifiedLeadsToday || 0).toLocaleString(),
+            tone: 'gold',
+          },
+        ],
         onClick: () => onNavigate && onNavigate('voice'),
       });
     } else if (can('buildings') && can('owners')) {
@@ -164,7 +172,6 @@ export default function LeadershipOverview({
         key: 'buildings-secondary',
         label: 'Buildings',
         value: Number(portfolio?.buildingsCount || 0).toLocaleString(),
-        subtitle: 'Indexed Dubai towers & projects',
         loading: loadingPortfolio,
         onClick: () => onNavigate && onNavigate('buildings'),
       });
@@ -175,7 +182,10 @@ export default function LeadershipOverview({
         key: 'listing',
         label: 'Listings Studio',
         value: Number(listings?.totalCount || 0).toLocaleString(),
-        subtitle: `${listings?.activeCount || 0} active · ${listings?.completedCount || 0} completed`,
+        metrics: [
+          { label: 'Active', value: Number(listings?.activeCount || 0).toLocaleString(), tone: 'emerald' },
+          { label: 'Done', value: Number(listings?.completedCount || 0).toLocaleString(), tone: 'default' },
+        ],
         loading: loadingListings,
         onClick: () => onNavigate && onNavigate('listing'),
       });
@@ -187,7 +197,10 @@ export default function LeadershipOverview({
         label: 'Support Inbox',
         badge: tickets?.unreadCount > 0 ? `${tickets.unreadCount} unread` : undefined,
         value: Number(tickets?.openTotal || 0).toLocaleString(),
-        subtitle: `${tickets?.openCount || 0} open · ${tickets?.resolvedCount || 0} resolved`,
+        metrics: [
+          { label: 'Open', value: Number(tickets?.openCount || 0).toLocaleString(), tone: 'amber' },
+          { label: 'Resolved', value: Number(tickets?.resolvedCount || 0).toLocaleString(), tone: 'emerald' },
+        ],
         loading: loadingTickets,
         onClick: () => onNavigate && onNavigate('tickets'),
       });
@@ -196,7 +209,13 @@ export default function LeadershipOverview({
         key: 'workflows-kpi',
         label: 'Active Workflows',
         value: Number(n8nData?.summary?.activeWorkflows || 0).toLocaleString(),
-        subtitle: `${n8nData?.summary?.totalExecutionsToday || 0} runs today`,
+        metrics: [
+          {
+            label: 'Runs Today',
+            value: Number(n8nData?.summary?.totalExecutionsToday || 0).toLocaleString(),
+            tone: 'emerald',
+          },
+        ],
         loading: loadingN8n,
         onClick: () => onNavigate && onNavigate('workflows'),
       });
@@ -223,9 +242,7 @@ export default function LeadershipOverview({
               value={card.value}
               metrics={card.metrics}
               description={card.description}
-              ctaLabel={card.ctaLabel}
               href={card.href}
-              subtitle={card.subtitle}
               badge={card.badge}
               loading={card.loading}
               onClick={card.onClick}

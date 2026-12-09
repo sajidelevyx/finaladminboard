@@ -35,84 +35,97 @@ const METRIC_TONE_CLASSES = {
 
 /**
  * Unified KPI card strictly honoring clickability only when destination is accessible.
- * Supports optional multi-metric breakdown tiles, action descriptions, and external links.
+ * Supports multi-metric breakdown rows, hero count + side metrics, and concise action descriptions.
  */
 export function KpiStatCard({
   label,
   value,
-  subtitle,
   badge,
   metrics,
   description,
-  ctaLabel,
   href,
   onClick,
   loading = false,
 }) {
   const isExternal = typeof href === 'string' && href.length > 0;
   const interactive = isExternal || typeof onClick === 'function';
+  const hasHeroValue = value !== undefined && value !== null && value !== '';
+  const hasMetrics = Array.isArray(metrics) && metrics.length > 0;
 
   const content = (
     <>
-      <div className="flex items-start justify-between gap-2 mb-1.5">
-        <span className="text-xs font-semibold text-[#94a3b8] group-hover:text-slate-200 transition-colors leading-tight">
+      <div className="flex items-center justify-between gap-2 mb-3">
+        <h3 className="text-sm font-bold text-white group-hover:text-[#e2e0cc] transition-colors tracking-tight leading-snug truncate">
           {label}
-        </span>
-        {badge && (
-          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-[#b7a990]/15 text-[#e2e0cc] border border-[#b7a990]/30 shrink-0">
-            {badge}
-          </span>
+        </h3>
+        {(badge || interactive) && (
+          <div className="flex items-center gap-1.5 shrink-0">
+            {badge && (
+              <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-[#b7a990]/15 text-[#e2e0cc] border border-[#b7a990]/30">
+                {badge}
+              </span>
+            )}
+            {isExternal ? (
+              <ExternalLink className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#b7a990] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
+            ) : interactive ? (
+              <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-[#b7a990] group-hover:translate-x-0.5 transition-all" />
+            ) : null}
+          </div>
         )}
       </div>
 
-      {loading ? (
-        <div className="h-12 w-full rounded-lg bg-white/10 animate-pulse my-1" />
-      ) : Array.isArray(metrics) && metrics.length > 0 ? (
-        <div className="space-y-1 my-0.5">
-          {metrics.map((m) => (
-            <div key={m.label} className="flex items-baseline justify-between gap-2 leading-tight">
-              <span className="text-xs font-medium text-slate-400 whitespace-nowrap">
-                {m.label}
-              </span>
-              <span
-                className={`text-base font-bold tracking-tight font-sans tabular-nums whitespace-nowrap leading-snug ${
-                  METRIC_TONE_CLASSES[m.tone] || METRIC_TONE_CLASSES.default
-                }`}
-              >
-                {m.value}
-              </span>
+      <div className="flex-1 flex flex-col justify-center">
+        {loading ? (
+          <div className="h-[68px] w-full rounded-lg bg-white/10 animate-pulse" />
+        ) : hasHeroValue && hasMetrics ? (
+          <div className="flex items-center justify-between gap-3.5">
+            <div className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight font-sans tabular-nums leading-none shrink-0">
+              {value}
             </div>
-          ))}
-        </div>
-      ) : description ? (
-        <div className="my-1 text-xs font-medium text-slate-200 leading-snug">
-          {description}
-        </div>
-      ) : (
-        <div className="text-3xl font-bold text-white tracking-tight my-0.5 font-sans tabular-nums leading-none">
-          {value}
-        </div>
-      )}
-
-      {ctaLabel ? (
-        <div className="mt-2 pt-2 border-t border-white/10 flex items-center justify-between text-xs font-semibold text-[#e2e0cc] group-hover:text-white transition-colors">
-          <span>{ctaLabel}</span>
-          {isExternal ? (
-            <ExternalLink className="w-3.5 h-3.5 text-[#b7a990] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform shrink-0" />
-          ) : (
-            <ChevronRight className="w-3.5 h-3.5 text-[#b7a990] group-hover:translate-x-0.5 transition-transform shrink-0" />
-          )}
-        </div>
-      ) : subtitle ? (
-        <div className="text-[11px] text-slate-400 font-medium leading-tight mt-2 pt-2 border-t border-white/[0.06] flex items-center justify-between gap-2">
-          <span className="truncate tabular-nums">{subtitle}</span>
-          {isExternal ? (
-            <ExternalLink className="w-3.5 h-3.5 text-slate-500 group-hover:text-[#b7a990] transition-colors shrink-0" />
-          ) : interactive ? (
-            <ChevronRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-[#b7a990] group-hover:translate-x-0.5 transition-all shrink-0" />
-          ) : null}
-        </div>
-      ) : null}
+            <div className="flex-1 min-w-0 border-l border-white/10 pl-3.5 space-y-1.5">
+              {metrics.map((m) => (
+                <div key={m.label} className="flex items-baseline justify-between gap-2 leading-tight">
+                  <span className="text-xs font-medium text-slate-400 truncate">
+                    {m.label}
+                  </span>
+                  <span
+                    className={`text-sm font-bold tracking-tight font-sans tabular-nums whitespace-nowrap ${
+                      METRIC_TONE_CLASSES[m.tone] || METRIC_TONE_CLASSES.default
+                    }`}
+                  >
+                    {m.value}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : hasMetrics ? (
+          <div className="space-y-1.5">
+            {metrics.map((m) => (
+              <div key={m.label} className="flex items-baseline justify-between gap-2 leading-tight">
+                <span className="text-xs font-medium text-slate-400 whitespace-nowrap">
+                  {m.label}
+                </span>
+                <span
+                  className={`text-base font-bold tracking-tight font-sans tabular-nums whitespace-nowrap leading-snug ${
+                    METRIC_TONE_CLASSES[m.tone] || METRIC_TONE_CLASSES.default
+                  }`}
+                >
+                  {m.value}
+                </span>
+              </div>
+            ))}
+          </div>
+        ) : description ? (
+          <p className="text-[13px] font-medium text-slate-300 leading-relaxed">
+            {description}
+          </p>
+        ) : (
+          <div className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight font-sans tabular-nums leading-none">
+            {value}
+          </div>
+        )}
+      </div>
     </>
   );
 
@@ -122,7 +135,7 @@ export function KpiStatCard({
         href={href}
         target="_blank"
         rel="noreferrer"
-        className="ds-card px-5 py-3.5 flex flex-col justify-between ds-card-interactive cursor-pointer group"
+        className="ds-card px-5 py-4 flex flex-col justify-between ds-card-interactive cursor-pointer group"
       >
         {content}
       </a>
@@ -144,7 +157,7 @@ export function KpiStatCard({
             }
           : undefined
       }
-      className={`ds-card px-5 py-3.5 flex flex-col justify-between ${
+      className={`ds-card px-5 py-4 flex flex-col justify-between ${
         interactive ? 'ds-card-interactive cursor-pointer group' : ''
       }`}
     >

@@ -42,9 +42,6 @@ export default function AgentWorkbench({
   onOpenRaiseTicket,
 }) {
   const counts = pipeline?.stageCounts || {};
-  const hotSummary = pipeline?.unlinked
-    ? 'CRM email not linked to Bitrix24'
-    : `Interested: ${counts.interested || 0} · Ready: ${counts.ready || 0} · Contacted: ${counts.contacted || 0}`;
 
   // Build top KPI strip solely from features permitted to the agent
   const kpiCards = [];
@@ -52,13 +49,18 @@ export default function AgentWorkbench({
   if (can('activity')) {
     kpiCards.push({
       key: 'pipeline',
-      label: 'My Bitrix Pipeline',
+      label: 'My Pipeline',
       value: loadingPipeline
         ? '—'
         : pipeline?.unlinked
         ? 'Unlinked'
         : Number(pipeline?.total || 0).toLocaleString(),
-      subtitle: hotSummary,
+      metrics: pipeline?.unlinked
+        ? undefined
+        : [
+            { label: 'Interested', value: (counts.interested || 0).toLocaleString(), tone: 'emerald' },
+            { label: 'Ready', value: (counts.ready || 0).toLocaleString(), tone: 'gold' },
+          ],
       loading: loadingPipeline,
       onClick: () => onNavigate && onNavigate('activity'),
     });
@@ -69,16 +71,21 @@ export default function AgentWorkbench({
       key: 'owners',
       label: 'Reachable Owners',
       value: Number(portfolio?.reachableOwnersCount || 0).toLocaleString(),
-      subtitle: `of ${Number(portfolio?.verifiedOwnersCount || 0).toLocaleString()} verified owners`,
+      metrics: [
+        {
+          label: 'Verified',
+          value: Number(portfolio?.verifiedOwnersCount || 0).toLocaleString(),
+          tone: 'emerald',
+        },
+      ],
       loading: loadingPortfolio,
       onClick: () => onNavigate && onNavigate('owners'),
     });
   } else if (can('buildings')) {
     kpiCards.push({
       key: 'buildings',
-      label: 'Canonical Buildings',
+      label: 'Buildings',
       value: Number(portfolio?.buildingsCount || 0).toLocaleString(),
-      subtitle: 'Dubai towers & communities',
       loading: loadingPortfolio,
       onClick: () => onNavigate && onNavigate('buildings'),
     });
@@ -89,7 +96,10 @@ export default function AgentWorkbench({
       key: 'listing',
       label: 'Listings Studio',
       value: Number(listings?.totalCount || 0).toLocaleString(),
-      subtitle: `${listings?.assignedCount || 0} assigned · ${listings?.activeCount || 0} active`,
+      metrics: [
+        { label: 'Assigned', value: Number(listings?.assignedCount || 0).toLocaleString(), tone: 'gold' },
+        { label: 'Active', value: Number(listings?.activeCount || 0).toLocaleString(), tone: 'emerald' },
+      ],
       loading: loadingListings,
       onClick: () => onNavigate && onNavigate('listing'),
     });
@@ -101,7 +111,10 @@ export default function AgentWorkbench({
       label: 'My Open Tickets',
       badge: tickets?.unreadCount > 0 ? `${tickets.unreadCount} unread` : undefined,
       value: Number(tickets?.openTotal || 0).toLocaleString(),
-      subtitle: `${tickets?.resolvedCount || 0} resolved · ${tickets?.total || 0} total`,
+      metrics: [
+        { label: 'Resolved', value: Number(tickets?.resolvedCount || 0).toLocaleString(), tone: 'emerald' },
+        { label: 'Total', value: Number(tickets?.total || 0).toLocaleString(), tone: 'default' },
+      ],
       loading: loadingTickets,
       onClick: () => onNavigate && onNavigate('tickets'),
     });
@@ -111,9 +124,12 @@ export default function AgentWorkbench({
   if (kpiCards.length < 4 && can('voice')) {
     kpiCards.push({
       key: 'voice',
-      label: 'Voice Calls Today',
+      label: 'Voice Calls',
       value: Number(voiceData?.totalCallsToday || 0).toLocaleString(),
-      subtitle: `Connected: ${voiceData?.answeredCallsToday || 0} · Qualified: ${voiceData?.qualifiedLeadsToday || 0}`,
+      metrics: [
+        { label: 'Connected', value: Number(voiceData?.answeredCallsToday || 0).toLocaleString(), tone: 'emerald' },
+        { label: 'Qualified', value: Number(voiceData?.qualifiedLeadsToday || 0).toLocaleString(), tone: 'gold' },
+      ],
       onClick: () => onNavigate && onNavigate('voice'),
     });
   }
@@ -121,9 +137,8 @@ export default function AgentWorkbench({
   if (kpiCards.length < 4 && can('buildings') && can('owners')) {
     kpiCards.push({
       key: 'buildings-extra',
-      label: 'Buildings Directory',
+      label: 'Buildings',
       value: Number(portfolio?.buildingsCount || 0).toLocaleString(),
-      subtitle: 'Canonical Dubai towers & clusters',
       loading: loadingPortfolio,
       onClick: () => onNavigate && onNavigate('buildings'),
     });
@@ -146,7 +161,7 @@ export default function AgentWorkbench({
               key={card.key}
               label={card.label}
               value={card.value}
-              subtitle={card.subtitle}
+              metrics={card.metrics}
               badge={card.badge}
               loading={card.loading}
               onClick={card.onClick}
