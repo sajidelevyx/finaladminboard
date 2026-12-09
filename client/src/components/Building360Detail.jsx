@@ -2,14 +2,13 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Building2, ArrowLeft, Search, Download, Phone, Check,
   Layers, Users, ChevronRight, Copy,
-  RefreshCw, ShieldAlert, ShieldCheck, ChevronLeft,
-  LayoutGrid, ListFilter, TrendingUp, TrainFront, Compass
+  RefreshCw, ChevronLeft, SlidersHorizontal,
+  LayoutGrid, ListFilter, Compass
 } from 'lucide-react';
 import axios from 'axios';
 import Owner360Detail from './Owner360Detail';
 import { featureAccessService } from '../utils/featureAccessService';
 import { authService } from '../utils/authService';
-import { buildBuildingKeyCandidates } from '../utils/transactionalIntelligence';
 
 const SUPABASE_BASE_URL = 'https://qgxgtavkovqklijfpnfl.supabase.co/rest/v1';
 const SUPABASE_API_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFneGd0YXZrb3Zxa2xpamZwbmZsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzgwNjA1MzksImV4cCI6MjA5MzYzNjUzOX0.hbxMBy0qm8Q3WVQTE8218JhtGtdNm7a9rYCUisTRb08';
@@ -21,21 +20,6 @@ function getVerifiedSizeMetrics(sqftRaw) {
     return { sqm, sqft: Math.round(sqft), isVerified: true };
   }
   return { sqm: null, sqft: null, isVerified: false };
-}
-
-function formatAedCompact(val) {
-  const num = Number(val);
-  if (!num || num <= 0) return null;
-  if (num >= 1000000) return `AED ${(num / 1000000).toFixed(2).replace(/\.00$/, '')}M`;
-  if (num >= 1000) return `AED ${Math.round(num / 1000)}K`;
-  return `AED ${Math.round(num).toLocaleString()}`;
-}
-
-function formatShortDate(dateStr) {
-  if (!dateStr) return null;
-  const parsed = new Date(dateStr);
-  if (Number.isNaN(parsed.getTime())) return String(dateStr);
-  return parsed.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
 }
 
 function sanitizeUnitDisplay(rawUnit) {
@@ -149,6 +133,8 @@ export default function Building360Detail({
   const [unitFilter, setUnitFilter] = useState('with_phone'); // 'with_phone', 'all', 'latest_per_unit', 'dld_verified', 'unlisted', 'commercial', 'residential'
   const [sortBy, setSortBy] = useState('unit_asc'); // 'unit_asc', 'unit_desc', 'floor_desc', 'price_desc', 'name_asc'
   const [includeInstitutions, setIncludeInstitutions] = useState(false);
+  const [showFiltersMenu, setShowFiltersMenu] = useState(false);
+  const filtersMenuRef = useRef(null);
   const [viewMode, setViewMode] = useState('table');
   const [currentPage, setCurrentPage] = useState(1);
   const [filteredTotal, setFilteredTotal] = useState(0);
@@ -161,8 +147,7 @@ export default function Building360Detail({
   const [copiedTowerName, setCopiedTowerName] = useState(false);
   const [selectedOwnerFor360, setSelectedOwnerFor360] = useState(null);
 
-  // Benchmarks & community child buildings
-  const [benchmarks, setBenchmarks] = useState(null);
+  // Community child buildings
   const [subBuildings, setSubBuildings] = useState([]);
 
   // Server-computed aggregate KPIs (matches directory cards identically)
@@ -179,13 +164,24 @@ export default function Building360Detail({
 
   const rpcSeqRef = useRef(0);
 
+  // Close compact filter menu on outside click
+  useEffect(() => {
+    if (!showFiltersMenu) return;
+    const handleOutside = (e) => {
+      if (filtersMenuRef.current && !filtersMenuRef.current.contains(e.target)) {
+        setShowFiltersMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [showFiltersMenu]);
+
   // Sync incoming building prop & reset pagination
   useEffect(() => {
     setResolvedBuilding(building || {});
     setCurrentPage(1);
     setSearchTerm('');
     setDebouncedSearch('');
-    setBenchmarks(null);
     setSubBuildings([]);
   }, [building]);
 
@@ -210,7 +206,8 @@ export default function Building360Detail({
       };
 
       let target = building;
-      const needsCanonical = !building.source_building_names || building.source_building_names.length === 0 || building.medianSalePsf === undefined;
+      // 1. Ensure canonical metadata & community sub-developments are hydrated
+      const needsCanonical = !building.source_building_names || building.source_building_names.length === 0;
       const lookupName = (building.canonical_name || building.name || building.rawName || '').trim();
 
       if (needsCanonical && lookupName) {
@@ -244,44 +241,13 @@ export default function Building360Detail({
               unitsCount: Number(row.total_units) || 0,
               ownersCount: Number(row.total_owners) || 0,
               contactsCount: Number(row.total_contacts) || 0,
-              contactCoverage: Number(row.contact_coverage) || 0,
-              medianSalePsf: row.median_sale_psf,
-              medianRentPsf: row.median_rent_psf,
-              impliedGrossYieldPct: row.implied_gross_yield_pct,
-              yoyChangePct: row.yoy_change_pct,
-              salesCountTotal: row.sales_count_total,
-              nearestMetro: row.nearest_metro,
-              nearestLandmark: row.nearest_landmark
+              contactCoverage: Number(row.contact_coverage) || 0
             };
             if (isMounted) setResolvedBuilding(target);
           }
         } catch (err) {
           console.warn('Could not resolve canonical building metadata:', err);
         }
-      }
-
-      // Fetch DLD market benchmarks from market_building_benchmarks_v1 for exact or parent project key
-      try {
-        const keyCandidates = Array.from(new Set([
-          target.norm_key,
-          ...buildBuildingKeyCandidates(target.canonical_name || target.name || target.rawName)
-        ].filter(Boolean)));
-
-        if (keyCandidates.length > 0) {
-          const encodedKeys = keyCandidates.map(k => encodeURIComponent(k)).join(',');
-          const bRes = await axios.get(
-            `${SUPABASE_BASE_URL}/market_building_benchmarks_v1?norm_key=in.(${encodedKeys})&select=norm_key,display_name,area_name,match_source,sales_count_recent,sales_count_total,median_sale_psf,yoy_change_pct,rentals_count_recent,median_annual_rent,median_rent_psf,implied_gross_yield_pct,nearest_metro,nearest_mall,nearest_landmark&limit=5`,
-            { headers }
-          );
-          if (isMounted && Array.isArray(bRes.data) && bRes.data.length > 0) {
-            const bestMatch = keyCandidates
-              .map(k => bRes.data.find(row => row.norm_key === k))
-              .find(Boolean) || bRes.data[0];
-            setBenchmarks(bestMatch);
-          }
-        }
-      } catch (err) {
-        console.warn('Could not load DLD building benchmarks:', err);
       }
 
       // If viewing a Community / District, also load constituent buildings in that district for 1-click drilldown
@@ -547,23 +513,11 @@ export default function Building360Detail({
   }
 
   const displayName = resolvedBuilding?.name || building?.name || 'Building 360';
-  const displayArea = resolvedBuilding?.area || benchmarks?.area_name || 'Dubai';
+  const displayArea = resolvedBuilding?.area || 'Dubai';
   const entityType = resolvedBuilding?.entityType || building?.entityType || 'building';
   const entityBreadcrumb = entityType === 'community' ? 'COMMUNITIES' : entityType === 'single_unit' ? 'PLOTS & VILLAS' : 'BUILDINGS';
-
-  const salePsf = benchmarks?.median_sale_psf ?? resolvedBuilding?.medianSalePsf;
-  const rentPsf = benchmarks?.median_rent_psf ?? resolvedBuilding?.medianRentPsf;
-  const yieldPct = benchmarks?.implied_gross_yield_pct ?? resolvedBuilding?.impliedGrossYieldPct;
-  const yoyPct = benchmarks?.yoy_change_pct ?? resolvedBuilding?.yoyChangePct;
-  const salesTotal = benchmarks?.sales_count_total ?? resolvedBuilding?.salesCountTotal;
-  const rawNearestMetro = benchmarks?.nearest_metro ?? resolvedBuilding?.nearestMetro;
-  const nearestMetro = rawNearestMetro
-    ? String(rawNearestMetro)
-        .replace(/\bBuj Khalifa\b/gi, 'Burj Khalifa')
-        .replace(/\bJumeirah Beach Resdency\b/gi, 'Jumeirah Beach Residency')
-    : rawNearestMetro;
-  const hasMarketIntel = Boolean(salePsf || rentPsf || yieldPct || nearestMetro || buildingStats.dldMatchedCount > 0);
   const institutionalHiddenCount = Math.max(0, buildingStats.allEntityOwners - (includeInstitutions ? buildingStats.allEntityOwners : buildingStats.ownersCount));
+  const hasAdvancedFilterActive = includeInstitutions || unitFilter === 'latest_per_unit' || unitFilter === 'dld_verified';
 
   return (
     <div className="w-full flex flex-col h-full animate-fade-in text-white/90 overflow-y-auto custom-scrollbar select-text pr-1 -mr-1">
@@ -615,66 +569,44 @@ export default function Building360Detail({
       </div>
 
       {/* ── 2. Building 360 Hero Banner ────────────────────────────── */}
-      <div className="ds-card p-5 sm:p-6 mb-4 relative overflow-hidden shrink-0">
+      <div className="ds-card p-5 sm:p-6 mb-5 relative overflow-hidden shrink-0">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative z-10">
+          {/* Left: Building Identity */}
           <div className="flex items-start gap-4 min-w-0">
             <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-[#070e1c] border border-[#1b2b3d] flex items-center justify-center text-[#e2e0cc] shrink-0 shadow-lg">
               {entityType === 'community' ? <Compass className="w-7 h-7 sm:w-8 sm:h-8" /> : <Building2 className="w-7 h-7 sm:w-8 sm:h-8" />}
             </div>
 
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2.5 flex-wrap">
-                <h1 className="text-2xl sm:text-3xl lg:text-[34px] font-editorial font-bold text-white tracking-tight leading-snug break-words">
-                  {displayName}
-                </h1>
-                {resolvedBuilding?.sourceCount > 1 && (
-                  <span className="text-[11px] font-sans px-2 py-0.5 rounded-full bg-white/10 text-slate-300 border border-white/10">
-                    {resolvedBuilding.sourceCount} registry variants unified
-                  </span>
-                )}
-              </div>
+              <h1 className="text-2xl sm:text-4xl font-editorial font-bold text-white tracking-tight leading-tight break-words">
+                {displayName}
+              </h1>
 
-              <div className="text-slate-400 text-xs mt-1 flex items-center gap-2 flex-wrap">
-                <span>{displayArea}</span>
-                {resolvedBuilding?.propertyType && (
-                  <>
-                    <span className="text-white/20">•</span>
-                    <span className="text-[#b7a990] font-medium">{resolvedBuilding.propertyType}</span>
-                  </>
-                )}
-                {buildingStats.dncCount > 0 && (
-                  <>
-                    <span className="text-white/20">•</span>
-                    <span className="text-rose-400 font-medium">{buildingStats.dncCount} DNC suppressed excluded from dial</span>
-                  </>
-                )}
+              <div className="text-slate-400 text-xs mt-1">
+                {displayArea}
               </div>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 lg:max-w-xl w-full">
+          {/* Right: Key Metrics Cards */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 lg:max-w-xl w-full shrink-0">
             <div className="bg-[#06111e] border border-[#1b2b3d] rounded-xl p-3 text-center">
-              <div className="text-[10px] uppercase font-sans tabular-nums text-slate-400 font-medium">Verified Units</div>
+              <div className="text-[10px] uppercase font-sans tabular-nums text-slate-400 font-medium">Units</div>
               <div className="text-xl sm:text-2xl font-bold font-sans tabular-nums text-white mt-0.5">
                 {buildingStats.unitsCount.toLocaleString()}
               </div>
             </div>
 
             <div className="bg-[#06111e] border border-[#1b2b3d] rounded-xl p-3 text-center">
-              <div className="text-[10px] uppercase font-sans tabular-nums text-slate-400 font-medium">Distinct Owners</div>
+              <div className="text-[10px] uppercase font-sans tabular-nums text-slate-400 font-medium">Owners</div>
               <div className="text-xl sm:text-2xl font-bold font-sans tabular-nums text-white mt-0.5">
                 {buildingStats.ownersCount.toLocaleString()}
               </div>
-              {buildingStats.rosterRows > buildingStats.ownersCount && (
-                <div className="text-[10px] text-slate-500 mt-0.5 font-sans tabular-nums">
-                  {buildingStats.rosterRows.toLocaleString()} deeds
-                </div>
-              )}
             </div>
 
             <div className="bg-[#06111e] border border-[#1b2b3d] rounded-xl p-3 text-center col-span-2 sm:col-span-2">
               <div className="text-[10px] uppercase font-sans tabular-nums text-slate-400 font-medium flex items-center justify-center gap-1.5">
-                <span>Reachable Owners</span>
+                <span>With Phone</span>
                 <span className="text-emerald-400 font-bold">({buildingStats.contactCoverage}%)</span>
               </div>
               <div className="text-xl sm:text-2xl font-bold font-sans tabular-nums text-white mt-0.5 flex items-baseline justify-center gap-1.5">
@@ -692,63 +624,13 @@ export default function Building360Detail({
         </div>
       </div>
 
-      {/* ── 2b. DLD Market Benchmarks & Verification Strip ──────────── */}
-      {hasMarketIntel && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4 shrink-0">
-          <div className="ds-card px-4 py-3 flex items-center justify-between">
-            <div>
-              <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">DLD Median Sale</div>
-              <div className="text-sm font-bold text-white font-sans tabular-nums mt-0.5">
-                {salePsf ? `AED ${Math.round(Number(salePsf)).toLocaleString()} / sqft` : '—'}
-              </div>
-            </div>
-            {yoyPct != null && (
-              <span className={`text-[11px] font-bold px-2 py-0.5 rounded-md font-sans tabular-nums ${Number(yoyPct) >= 0 ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'}`}>
-                {Number(yoyPct) >= 0 ? '+' : ''}{Number(yoyPct).toFixed(1)}% YoY
-              </span>
-            )}
-          </div>
-
-          <div className="ds-card px-4 py-3 flex items-center justify-between">
-            <div>
-              <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Rental Yield &amp; Rent</div>
-              <div className="text-sm font-bold text-white font-sans tabular-nums mt-0.5">
-                {yieldPct ? `${Number(yieldPct).toFixed(2)}% Gross` : (rentPsf ? `AED ${Math.round(Number(rentPsf))}/sf` : '—')}
-              </div>
-            </div>
-            <TrendingUp className="w-4 h-4 text-[#b7a990]" />
-          </div>
-
-          <div className="ds-card px-4 py-3 flex items-center justify-between">
-            <div>
-              <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">DLD Transactions</div>
-              <div className="text-sm font-bold text-white font-sans tabular-nums mt-0.5">
-                {salesTotal > 0 ? `${Number(salesTotal).toLocaleString()} deeds` : `${buildingStats.dldMatchedCount.toLocaleString()} matched owners`}
-              </div>
-            </div>
-            <ShieldCheck className="w-4 h-4 text-emerald-400" />
-          </div>
-
-          <div className="ds-card px-4 py-3 flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Nearest Transit</div>
-              <div className="text-xs font-semibold text-white truncate mt-0.5" title={nearestMetro || `${buildingStats.dldMatchedCount} DLD Owners`}>
-                {nearestMetro || `${buildingStats.dldMatchedCount.toLocaleString()} DLD Verified`}
-              </div>
-            </div>
-            <TrainFront className="w-4 h-4 text-blue-400 shrink-0" />
-          </div>
-        </div>
-      )}
-
-      {/* ── 2c. Community Constituent Towers (when inspecting a Community) ── */}
+      {/* ── 2b. Community Constituent Towers (when inspecting a Community) ── */}
       {entityType === 'community' && subBuildings.length > 0 && (
         <div className="ds-card p-4 mb-4 shrink-0">
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-xs font-bold uppercase tracking-wider text-[#b7a990]">
-              Buildings &amp; Sub-Developments in {displayName}
+              Buildings in {displayName}
             </h2>
-            <span className="text-[11px] text-slate-400">Select a building to inspect its unit roster</span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
             {subBuildings.map((sb) => (
@@ -771,8 +653,8 @@ export default function Building360Detail({
       )}
 
       {/* ── 3. Search & Filter Bar ──────────────────────────────────── */}
-      <div className="ds-card p-4 mb-4 shrink-0 flex flex-col gap-3">
-        <div className="w-full flex items-center bg-black/40 border border-white/10 rounded-xl px-3.5 py-2.5 focus-within:border-blue-500/60 focus-within:ring-1 focus-within:ring-blue-500/30 transition-all">
+      <div className="ds-card relative z-20 p-4 mb-4 shrink-0 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+        <div className="flex-1 min-w-[200px] flex items-center bg-black/40 border border-white/10 rounded-xl px-3.5 py-2.5 focus-within:border-blue-500/60 focus-within:ring-1 focus-within:ring-blue-500/30 transition-all">
           <Search className="w-4 h-4 text-white/40 mr-2.5 shrink-0" />
           <input
             type="text"
@@ -783,14 +665,12 @@ export default function Building360Detail({
           />
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2 flex-wrap justify-between sm:justify-end">
           <div className="h-9 flex items-center gap-1 bg-black/40 border border-white/10 rounded-xl px-1.5 overflow-x-auto max-w-full">
             {[
-              { id: 'with_phone', label: 'Valid Phone' },
-              { id: 'all', label: 'All Owners' },
-              { id: 'latest_per_unit', label: 'Latest / Unit' },
-              { id: 'dld_verified', label: 'DLD Verified' },
-              { id: 'unlisted', label: 'No Phone' },
+              { id: 'with_phone', label: 'With Phone' },
+              { id: 'all', label: 'All Units' },
+              { id: 'unlisted', label: 'Unlisted' },
               { id: 'commercial', label: 'Commercial' },
               { id: 'residential', label: 'Residential' }
             ].map(tab => (
@@ -811,53 +691,102 @@ export default function Building360Detail({
             ))}
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
+          {/* Compact Extra Filters Menu (preserves Latest/Unit, DLD Verified & Institutions without bar bloat) */}
+          <div className="relative" ref={filtersMenuRef}>
             <button
-              onClick={() => {
-                setIncludeInstitutions(prev => !prev);
-                setCurrentPage(1);
-              }}
-              title="Include or exclude banks, mortgagees, and developers"
-              className={`h-9 px-3 rounded-xl text-xs font-semibold border transition-all whitespace-nowrap cursor-pointer ${
-                includeInstitutions
-                  ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+              type="button"
+              onClick={() => setShowFiltersMenu(v => !v)}
+              title="Additional roster filters"
+              className={`h-9 w-9 rounded-xl border flex items-center justify-center transition-all cursor-pointer ${
+                hasAdvancedFilterActive || showFiltersMenu
+                  ? 'bg-[#183153] text-[#e2e0cc] border-[#b7a990]'
                   : 'bg-black/40 text-slate-300 border-white/10 hover:text-white'
               }`}
             >
-              {includeInstitutions ? 'Showing Banks/Devs' : `Incl. Banks/Devs${institutionalHiddenCount > 0 ? ` (${institutionalHiddenCount})` : ''}`}
+              <SlidersHorizontal className="w-4 h-4" />
             </button>
 
-            <select
-              value={sortBy}
-              onChange={(e) => {
-                setSortBy(e.target.value);
-                setCurrentPage(1);
-              }}
-              className="h-9 bg-black/40 border border-white/10 text-white text-xs rounded-xl px-3 font-medium focus:outline-none cursor-pointer flex items-center"
-            >
-              <option value="unit_asc" className="bg-[#0c1829]">Unit # (Asc)</option>
-              <option value="unit_desc" className="bg-[#0c1829]">Unit # (Desc)</option>
-              <option value="floor_desc" className="bg-[#0c1829]">Top Floor First</option>
-              <option value="price_desc" className="bg-[#0c1829]">Highest DLD Price</option>
-              <option value="name_asc" className="bg-[#0c1829]">Owner Name (A-Z)</option>
-            </select>
+            {showFiltersMenu && (
+              <div className="absolute right-0 mt-2 w-60 rounded-xl bg-[#0b1728] border border-[#1b2b3d] shadow-2xl p-2 z-50 text-xs">
+                <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  Roster Mode
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUnitFilter(unitFilter === 'latest_per_unit' ? 'with_phone' : 'latest_per_unit');
+                    setCurrentPage(1);
+                    setShowFiltersMenu(false);
+                  }}
+                  className={`w-full text-left px-2.5 py-2 rounded-lg flex items-center justify-between transition-colors cursor-pointer ${
+                    unitFilter === 'latest_per_unit' ? 'bg-[#183153] text-[#e2e0cc]' : 'text-slate-200 hover:bg-white/5'
+                  }`}
+                >
+                  <span>Latest Buyer per Unit</span>
+                  {unitFilter === 'latest_per_unit' && <Check className="w-3.5 h-3.5" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUnitFilter(unitFilter === 'dld_verified' ? 'with_phone' : 'dld_verified');
+                    setCurrentPage(1);
+                    setShowFiltersMenu(false);
+                  }}
+                  className={`w-full text-left px-2.5 py-2 rounded-lg flex items-center justify-between transition-colors cursor-pointer ${
+                    unitFilter === 'dld_verified' ? 'bg-[#183153] text-[#e2e0cc]' : 'text-slate-200 hover:bg-white/5'
+                  }`}
+                >
+                  <span>DLD Verified Only</span>
+                  {unitFilter === 'dld_verified' && <Check className="w-3.5 h-3.5" />}
+                </button>
+                <div className="my-1.5 border-t border-white/10" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIncludeInstitutions(prev => !prev);
+                    setCurrentPage(1);
+                  }}
+                  className={`w-full text-left px-2.5 py-2 rounded-lg flex items-center justify-between transition-colors cursor-pointer ${
+                    includeInstitutions ? 'bg-[#183153] text-[#e2e0cc]' : 'text-slate-200 hover:bg-white/5'
+                  }`}
+                >
+                  <span>Include Banks / Devs{institutionalHiddenCount > 0 && !includeInstitutions ? ` (${institutionalHiddenCount})` : ''}</span>
+                  {includeInstitutions && <Check className="w-3.5 h-3.5" />}
+                </button>
+              </div>
+            )}
+          </div>
 
-            <div className="h-9 hidden sm:flex items-center bg-black/40 border border-white/10 rounded-xl px-1 gap-0.5">
-              <button
-                onClick={() => setViewMode('table')}
-                className={`h-7 w-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${viewMode === 'table' ? 'bg-white/15 text-white' : 'text-white/40 hover:text-white'}`}
-                title="Table View"
-              >
-                <ListFilter className="w-4 h-4" />
-              </button>
-              <button
-                onClick={() => setViewMode('grid')}
-                className={`h-7 w-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${viewMode === 'grid' ? 'bg-white/15 text-white' : 'text-white/40 hover:text-white'}`}
-                title="Card Grid View"
-              >
-                <LayoutGrid className="w-4 h-4" />
-              </button>
-            </div>
+          <select
+            value={sortBy}
+            onChange={(e) => {
+              setSortBy(e.target.value);
+              setCurrentPage(1);
+            }}
+            className="h-9 bg-black/40 border border-white/10 text-white text-xs rounded-xl px-3 font-medium focus:outline-none cursor-pointer flex items-center"
+          >
+            <option value="unit_asc" className="bg-[#0c1829]">Unit # (Asc)</option>
+            <option value="unit_desc" className="bg-[#0c1829]">Unit # (Desc)</option>
+            <option value="name_asc" className="bg-[#0c1829]">Owner Name (A-Z)</option>
+            <option value="floor_desc" className="bg-[#0c1829]">Top Floor First</option>
+            <option value="price_desc" className="bg-[#0c1829]">Highest DLD Price</option>
+          </select>
+
+          <div className="h-9 hidden sm:flex items-center bg-black/40 border border-white/10 rounded-xl px-1 gap-0.5">
+            <button
+              onClick={() => setViewMode('table')}
+              className={`h-7 w-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${viewMode === 'table' ? 'bg-white/15 text-white' : 'text-white/40 hover:text-white'}`}
+              title="Table View"
+            >
+              <ListFilter className="w-4 h-4" />
+            </button>
+            <button
+              onClick={() => setViewMode('grid')}
+              className={`h-7 w-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${viewMode === 'grid' ? 'bg-white/15 text-white' : 'text-white/40 hover:text-white'}`}
+              title="Card Grid View"
+            >
+              <LayoutGrid className="w-4 h-4" />
+            </button>
           </div>
         </div>
       </div>
@@ -867,25 +796,25 @@ export default function Building360Detail({
         {loading ? (
           <div className="py-24 text-center text-slate-400 flex flex-col items-center justify-center flex-1">
             <RefreshCw className="w-8 h-8 animate-spin text-blue-400 mb-3" />
-            <p className="text-sm font-semibold">Loading deduplicated unit roster...</p>
+            <p className="text-sm font-semibold">Loading unit records...</p>
           </div>
         ) : owners.length === 0 ? (
           <div className="py-20 text-center text-slate-400 flex flex-col items-center justify-center flex-1">
             <Building2 className="w-10 h-10 text-slate-600 mb-3" />
-            <p className="text-sm font-semibold text-white">No matching ownership records found</p>
-            <p className="text-xs text-slate-400 mt-1">Try switching to &ldquo;All Owners&rdquo; or adjusting your search query.</p>
+            <p className="text-sm font-semibold text-white">No matching unit records found</p>
+            <p className="text-xs text-slate-400 mt-1">Try adjusting your search query or filters.</p>
           </div>
         ) : viewMode === 'table' ? (
           <div className="overflow-x-auto flex-1 custom-scrollbar">
             <table className="w-full text-left border-collapse">
-              <thead className="sticky top-0 z-20 bg-[#071322] backdrop-blur-md">
-                <tr className="border-b border-[#233549] bg-[#071322] text-[11px] uppercase font-sans tabular-nums text-slate-400 tracking-wider">
-                  <th className="py-3 px-4 w-[13%] bg-[#071322]">Unit &amp; Floor</th>
-                  <th className="py-3 px-4 w-[25%] bg-[#071322]">Owner &amp; Verification</th>
-                  <th className="py-3 px-4 w-[15%] bg-[#071322]">ID &amp; CRM</th>
-                  <th className="py-3 px-4 w-[20%] bg-[#071322]">Direct Contact</th>
-                  <th className="py-3 px-4 w-[14%] bg-[#071322]">Type &amp; Value</th>
-                  <th className="py-3 px-4 w-[13%] text-right bg-[#071322]">Action</th>
+              <thead className="sticky top-0 z-20 bg-[#071322] backdrop-blur-md shadow-md shadow-black/30">
+                <tr className="border-b border-[#233549] bg-[#071322] text-[11.5px] uppercase font-sans tabular-nums text-slate-400 tracking-wider">
+                  <th className="py-2.5 px-4 w-[14%] bg-[#071322]">Unit &amp; Floor</th>
+                  <th className="py-2.5 px-4 w-[26%] bg-[#071322]">Owner Name</th>
+                  <th className="py-2.5 px-4 w-[14%] bg-[#071322]">Lead ID</th>
+                  <th className="py-2.5 px-4 w-[20%] bg-[#071322]">Direct Contact</th>
+                  <th className="py-2.5 px-4 w-[13%] bg-[#071322]">Classification</th>
+                  <th className="py-2.5 px-4 w-[13%] text-right bg-[#071322] whitespace-nowrap">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#1b2b3d] text-xs">
@@ -896,17 +825,17 @@ export default function Building360Detail({
                     onClick={() => handleOpenOwner(owner)}
                   >
                     <td className="py-2.5 px-4">
-                      <div className="flex items-center gap-2 flex-wrap">
+                      <div className="flex items-center gap-2">
                         {owner.unit ? (
-                          <span className="font-sans tabular-nums font-bold px-2 py-1 rounded bg-blue-500/20 text-blue-300 border border-blue-500/30 text-[11.5px]">
+                          <span className="font-sans tabular-nums font-bold px-2 py-1 rounded bg-blue-500/20 text-blue-300 border border-blue-500/30 text-[11.5px] whitespace-nowrap">
                             Unit {owner.unit}
                           </span>
                         ) : (
-                          <span className="font-sans px-2 py-1 rounded bg-white/5 text-slate-400 border border-white/10 text-[11px]">
-                            Unnumbered
+                          <span className="font-sans tabular-nums px-2 py-1 rounded bg-white/5 text-slate-400 border border-white/10 text-[11.5px] whitespace-nowrap">
+                            —
                           </span>
                         )}
-                        <span className="text-[10px] text-white/45 font-sans tabular-nums">
+                        <span className="text-[10px] text-white/40 font-sans tabular-nums whitespace-nowrap">
                           {owner.floorLabel}
                         </span>
                       </div>
@@ -916,38 +845,16 @@ export default function Building360Detail({
                       <div className="font-bold text-white group-hover:text-blue-300 transition-colors text-[13px] truncate max-w-[280px]">
                         {owner.name}
                       </div>
-                      <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
-                        {owner.dldMatched && (
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[10px] font-semibold border border-emerald-500/25">
-                            <ShieldCheck className="w-2.5 h-2.5" /> DLD
-                          </span>
-                        )}
-                        {owner.isInstitutional && (
-                          <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 text-[10px] font-semibold border border-amber-500/25">
-                            Bank / Dev
-                          </span>
-                        )}
-                        {owner.duplicateCount > 1 && (
-                          <span className="text-[10px] text-slate-500 font-sans tabular-nums">
-                            Unified ×{owner.duplicateCount}
-                          </span>
-                        )}
-                      </div>
                     </td>
 
-                    <td className="py-2.5 px-4 font-sans tabular-nums">
-                      <div className="text-white/75 text-[11.5px]">
-                        {owner.lead_id || owner.sample_owner_id || '—'}
-                      </div>
-                      <div className={`text-[10px] mt-0.5 ${owner.isInCrm ? 'text-emerald-400 font-semibold' : 'text-slate-500'}`}>
-                        {owner.crmStatus}
-                      </div>
+                    <td className="py-2.5 px-4 font-sans tabular-nums text-white/60">
+                      {owner.lead_id || owner.sample_owner_id || '—'}
                     </td>
 
                     <td className="py-2.5 px-4">
                       {owner.isDncSuppressed ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-rose-500/15 text-rose-300 border border-rose-500/30">
-                          <ShieldAlert className="w-3.5 h-3.5" /> DNC · Do Not Call
+                        <span className="text-xs text-rose-400/85 font-sans">
+                          Do Not Call
                         </span>
                       ) : owner.hasPhone && owner.phone ? (
                         <button
@@ -957,20 +864,6 @@ export default function Building360Detail({
                           {copiedPhone === owner.phone ? <Check className="w-3.5 h-3.5" /> : <Phone className="w-3.5 h-3.5" />}
                           <span className="font-sans tabular-nums">{copiedPhone === owner.phone ? 'Copied!' : owner.phone}</span>
                         </button>
-                      ) : owner.hasAnyPhone && owner.phone ? (
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <button
-                            onClick={(e) => copyPhone(owner.phone, e)}
-                            className="px-2 py-1 rounded-lg text-[11px] font-semibold bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-1 transition-all cursor-pointer"
-                            title={`Phone validity: ${owner.phoneValidity}`}
-                          >
-                            {copiedPhone === owner.phone ? <Check className="w-3 h-3" /> : <Phone className="w-3 h-3" />}
-                            <span className="font-sans tabular-nums">{owner.phone}</span>
-                          </button>
-                          <span className="text-[10px] text-amber-400/80 font-sans">
-                            {owner.phoneValidity === 'SHARED_BUSINESS_LINE' ? 'Shared' : 'Invalid'}
-                          </span>
-                        </div>
                       ) : (
                         <span className="text-xs text-slate-500 font-sans">
                           Unlisted
@@ -979,21 +872,12 @@ export default function Building360Detail({
                     </td>
 
                     <td className="py-2.5 px-4 text-white/70">
-                      <div className="text-[12px] font-medium flex items-center gap-1.5">
-                        <span>{owner.type}</span>
-                        {owner.verifiedBedrooms != null && (
-                          <span className="text-[10px] text-slate-400">
-                            · {owner.verifiedBedrooms === 0 ? 'Studio' : `${owner.verifiedBedrooms}BR`}
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-[10.5px] text-white/45 font-sans tabular-nums mt-0.5 flex items-center gap-1.5 flex-wrap">
-                        <span>{owner.isVerifiedSize ? `${owner.sqft.toLocaleString()} sqft` : 'Size N/A'}</span>
-                        {owner.verifiedPurchasePrice > 0 && (
-                          <span className="text-emerald-300/90 font-semibold">
-                            · {formatAedCompact(owner.verifiedPurchasePrice)}
-                            {owner.verifiedPurchaseDate ? ` (${formatShortDate(owner.verifiedPurchaseDate)})` : ''}
-                          </span>
+                      <div className="text-[12px] font-medium">{owner.type}</div>
+                      <div className="text-[10.5px] text-white/40 font-sans tabular-nums mt-0.5">
+                        {owner.isVerifiedSize ? (
+                          `${owner.sqft.toLocaleString()} sqft (${owner.sqm} sqm)`
+                        ) : (
+                          <span className="text-white/30 italic">Unspecified</span>
                         )}
                       </div>
                     </td>
@@ -1025,8 +909,8 @@ export default function Building360Detail({
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-sans tabular-nums font-bold px-2 py-1 rounded bg-blue-500/20 text-blue-300 border border-blue-500/30">
-                      {owner.unit ? `Unit ${owner.unit}` : 'Unnumbered'}
+                    <span className="text-xs font-sans tabular-nums font-bold px-2 py-1 rounded bg-blue-500/20 text-blue-300 border border-blue-500/30 whitespace-nowrap">
+                      {owner.unit ? `Unit ${owner.unit}` : '—'}
                     </span>
                     <span className="text-[10px] text-white/40 font-sans tabular-nums">
                       {owner.floorLabel}
@@ -1044,18 +928,16 @@ export default function Building360Detail({
                   </h4>
                   <div className="text-[11px] text-white/50 flex items-center justify-between mt-1">
                     <span>{owner.type}</span>
-                    <span className="font-sans tabular-nums text-white/45">
-                      {owner.verifiedPurchasePrice > 0
-                        ? formatAedCompact(owner.verifiedPurchasePrice)
-                        : (owner.isVerifiedSize ? `${owner.sqft.toLocaleString()} sqft` : 'Size N/A')}
+                    <span className="font-sans tabular-nums text-white/40">
+                      {owner.isVerifiedSize ? `${owner.sqft.toLocaleString()} sqft` : 'Unspecified'}
                     </span>
                   </div>
                 </div>
 
                 <div className="flex items-center justify-between pt-2 border-t border-white/5 gap-2">
                   {owner.isDncSuppressed ? (
-                    <span className="px-2 py-1 rounded-lg text-[10px] font-semibold bg-rose-500/15 text-rose-300 border border-rose-500/30">
-                      DNC Suppressed
+                    <span className="text-xs text-rose-400/85 font-sans">
+                      Do Not Call
                     </span>
                   ) : owner.hasPhone && owner.phone ? (
                     <button
@@ -1067,7 +949,7 @@ export default function Building360Detail({
                     </button>
                   ) : (
                     <span className="text-xs text-slate-500 font-sans">
-                      {owner.hasAnyPhone ? owner.phoneValidity : 'Unlisted'}
+                      Unlisted
                     </span>
                   )}
 
@@ -1076,7 +958,7 @@ export default function Building360Detail({
                       e.stopPropagation();
                       handleOpenOwner(owner);
                     }}
-                    className="px-2.5 py-1 rounded-lg text-xs font-bold bg-[#183153] hover:bg-[#203a63] border border-[#b7a990]/40 text-white flex items-center gap-1 shadow-sm transition-all cursor-pointer"
+                    className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-[#183153] hover:bg-[#203a63] border border-[#b7a990]/40 text-white flex items-center gap-1 shadow-sm transition-all cursor-pointer"
                   >
                     <span>Owner 360</span>
                     <ChevronRight className="w-3 h-3" />
@@ -1090,7 +972,7 @@ export default function Building360Detail({
         {/* ── 5. Pagination Bar ───────────────────────────────────────── */}
         <div className="p-3.5 border-t border-[#233549] bg-[#071322] flex flex-col sm:flex-row items-center justify-between text-xs text-slate-400 gap-3 shrink-0">
           <div>
-            Showing {filteredTotal === 0 ? 0 : ((currentPage - 1) * pageSize) + 1} to {Math.min(currentPage * pageSize, filteredTotal)} of {filteredTotal.toLocaleString()} deduplicated records
+            Showing {filteredTotal === 0 ? 0 : ((currentPage - 1) * pageSize) + 1} to {Math.min(currentPage * pageSize, filteredTotal)} of {filteredTotal.toLocaleString()} units
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">

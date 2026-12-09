@@ -416,7 +416,7 @@ export default function Buildings() {
           <div className="ds-card px-3.5 py-2 flex items-center gap-2.5 shadow-xl">
             <Layers className="w-4 h-4 text-[#b7a990]" />
             <div>
-              <div className="text-[11px] text-[#94a3b8] uppercase font-sans tabular-nums font-medium leading-none">Verified Units</div>
+              <div className="text-[11px] text-[#94a3b8] uppercase font-sans tabular-nums font-medium leading-none">Units</div>
               <div className="text-sm font-bold text-white leading-tight font-sans tabular-nums mt-0.5">
                 {statsLoading && activeStats.totalUnits === 0 ? '—' : activeStats.totalUnits.toLocaleString()}
               </div>
@@ -426,7 +426,7 @@ export default function Buildings() {
           <div className="ds-card px-3.5 py-2 flex items-center gap-2.5 shadow-xl">
             <Users className="w-4 h-4 text-[#e2e0cc]" />
             <div>
-              <div className="text-[11px] text-[#94a3b8] uppercase font-sans tabular-nums font-medium leading-none">Distinct Owners</div>
+              <div className="text-[11px] text-[#94a3b8] uppercase font-sans tabular-nums font-medium leading-none">Owners</div>
               <div className="text-sm font-bold text-white leading-tight font-sans tabular-nums mt-0.5">
                 {statsLoading && activeStats.totalOwners === 0 ? '—' : activeStats.totalOwners.toLocaleString()}
               </div>
@@ -447,11 +447,6 @@ export default function Buildings() {
         >
           <Building2 className="w-4 h-4" />
           <span>Towers &amp; Buildings</span>
-          {tabStats.building.count > 0 && (
-            <span className="text-[10px] px-1.5 py-0.5 rounded bg-black/30 text-white/70 font-sans tabular-nums">
-              {tabStats.building.count.toLocaleString()}
-            </span>
-          )}
         </button>
 
         <button
@@ -464,11 +459,6 @@ export default function Buildings() {
         >
           <Compass className="w-4 h-4" />
           <span>Communities &amp; Districts</span>
-          {tabStats.community.count > 0 && (
-            <span className="text-[10px] px-1.5 py-0.5 rounded bg-black/30 text-white/70 font-sans tabular-nums">
-              {tabStats.community.count.toLocaleString()}
-            </span>
-          )}
         </button>
 
         <button
@@ -481,11 +471,6 @@ export default function Buildings() {
         >
           <MapPin className="w-4 h-4" />
           <span>Plots &amp; Standalone Villas</span>
-          {tabStats.single_unit.count > 0 && (
-            <span className="text-[10px] px-1.5 py-0.5 rounded bg-black/30 text-white/70 font-sans tabular-nums">
-              {tabStats.single_unit.count.toLocaleString()}
-            </span>
-          )}
         </button>
       </div>
 
@@ -532,7 +517,7 @@ export default function Buildings() {
             </div>
           )}
 
-          <div className="relative w-full md:w-48">
+          <div className="relative w-full md:w-44">
             <select
               value={sortBy}
               onChange={(e) => {
@@ -543,7 +528,7 @@ export default function Buildings() {
             >
               <option value="most_owners" className="bg-[#0c1829]">Most Owners</option>
               <option value="most_units" className="bg-[#0c1829]">Most Units</option>
-              <option value="coverage" className="bg-[#0c1829]">Valid Contact Coverage</option>
+              <option value="coverage" className="bg-[#0c1829]">Phone Coverage</option>
               <option value="sale_psf" className="bg-[#0c1829]">Median DLD PSF</option>
               <option value="name" className="bg-[#0c1829]">Name (A-Z)</option>
             </select>
@@ -568,7 +553,7 @@ export default function Buildings() {
         {loading ? (
           <div className="flex flex-col items-center justify-center py-24 text-white/40">
             <RefreshCw className="w-8 h-8 animate-spin text-blue-400 mb-3" />
-            <p className="text-[15px] font-medium">Loading verified {activeTab === 'community' ? 'communities' : activeTab === 'single_unit' ? 'plots & villas' : 'buildings'}...</p>
+            <p className="text-[15px] font-medium">Loading {activeTab === 'community' ? 'communities' : 'buildings'}...</p>
           </div>
         ) : buildings.length === 0 ? (
           <div className="bg-white/5 border border-white/10 rounded-2xl p-12 text-center text-white/50 max-w-lg mx-auto mt-12">
@@ -589,91 +574,76 @@ export default function Buildings() {
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {buildings.map((b, i) => {
-              const isPendingUnitNumbers = b.unitsCount === 1 && b.ownersCount > 5 && b.entityType === 'building';
-              return (
-                <div
-                  key={`${b.norm_key || b.name}-${b.entityType}-${i}`}
-                  onClick={() => handleExploreBuilding(b)}
-                  className="ds-card ds-card-interactive p-6 flex flex-col justify-between h-full text-left group cursor-pointer"
-                >
-                  <div className="flex flex-col">
-                    <div className="flex items-center justify-between mb-3.5 gap-2">
-                      <div className="w-12 h-12 rounded-xl bg-white/[0.05] border border-white/10 flex items-center justify-center flex-shrink-0 shadow-sm backdrop-blur-sm">
-                        {activeTab === 'community' ? (
-                          <Compass className="w-5 h-5 text-[#b7a990] stroke-[1.8]" />
-                        ) : (
-                          <Building2 className="w-5 h-5 text-[#e2e0cc] stroke-[1.8]" />
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-1.5 flex-wrap justify-end">
-                        {b.medianSalePsf > 0 && (
-                          <span className="text-[11px] font-sans tabular-nums font-semibold px-2 py-0.5 rounded-md bg-blue-500/15 text-blue-300 border border-blue-500/25">
-                            AED {Math.round(b.medianSalePsf).toLocaleString()}/sf
-                          </span>
-                        )}
-                        {b.propertyType && b.propertyType !== 'Residential' && (
-                          <span className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/25">
-                            {b.propertyType}
-                          </span>
-                        )}
-                        <div className="w-8 h-8 rounded-lg bg-white/[0.03] border border-white/5 flex items-center justify-center text-slate-400 opacity-0 group-hover:opacity-100 group-hover:text-white group-hover:bg-white/10 transition-all duration-150">
-                          <ChevronRight className="w-4 h-4" />
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="h-4 flex items-center justify-between gap-2 mb-1">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#b7a990] font-sans tabular-nums truncate">
-                        {b.area || 'Dubai'}
-                      </span>
-                      {b.sourceCount > 1 && (
-                        <span className="text-[10px] text-white/40 font-sans shrink-0" title={`Merged ${b.sourceCount} registry variants`}>
-                          {b.sourceCount} sources
-                        </span>
+            {buildings.map((b, i) => (
+              <div
+                key={`${b.norm_key || b.name}-${b.entityType}-${i}`}
+                onClick={() => handleExploreBuilding(b)}
+                className="ds-card ds-card-interactive p-6 flex flex-col justify-between h-full text-left group cursor-pointer"
+              >
+                {/* Upper Section */}
+                <div className="flex flex-col">
+                  {/* Top Navy Icon Box + Sleek Action Arrow */}
+                  <div className="flex items-center justify-between mb-3.5">
+                    <div className="w-12 h-12 rounded-xl bg-white/[0.05] border border-white/10 flex items-center justify-center flex-shrink-0 shadow-sm backdrop-blur-sm">
+                      {activeTab === 'community' ? (
+                        <Compass className="w-5 h-5 text-[#b7a990] stroke-[1.8]" />
+                      ) : (
+                        <Building2 className="w-5 h-5 text-[#e2e0cc] stroke-[1.8]" />
                       )}
                     </div>
-
-                    <div className="h-[58px] flex items-start mb-3">
-                      <h3
-                        className="text-2xl font-bold font-sans text-white tracking-tight leading-snug group-hover:text-[#e2e0cc] transition-colors line-clamp-2"
-                        title={b.name}
-                      >
-                        {b.name}
-                      </h3>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-4 py-3 border-t border-white/5">
-                      <div>
-                        <div className="text-2xl sm:text-3xl font-bold font-sans text-white leading-none tabular-nums">
-                          {b.unitsCount.toLocaleString()}
-                        </div>
-                        <div className="text-xs text-slate-300 font-medium mt-1">
-                          {isPendingUnitNumbers ? 'Units (Unnumbered)' : 'Units'}
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-2xl sm:text-3xl font-bold font-sans text-white leading-none tabular-nums">
-                          {b.ownersCount.toLocaleString()}
-                        </div>
-                        <div className="text-xs text-slate-300 font-medium mt-1">
-                          Owners
-                        </div>
-                      </div>
+                    <div className="w-8 h-8 rounded-lg bg-white/[0.03] border border-white/5 flex items-center justify-center text-slate-400 opacity-0 group-hover:opacity-100 group-hover:text-white group-hover:bg-white/10 transition-all duration-150">
+                      <ChevronRight className="w-4 h-4" />
                     </div>
                   </div>
 
-                  <div className="pt-3.5 border-t border-white/10 flex items-center justify-between gap-2 text-[12.5px] mt-auto">
-                    <span className="text-slate-200 font-medium whitespace-nowrap">Reachable contacts</span>
-                    <span className="font-bold text-white font-sans tabular-nums flex items-center gap-1 whitespace-nowrap shrink-0">
-                      <span>{b.contactsCount.toLocaleString()} / {b.ownersCount.toLocaleString()}</span>
-                      <span className="text-emerald-400 text-xs font-semibold">({b.contactCoverage}%)</span>
+                  {/* Standardized Area Kicker Slot */}
+                  <div className="h-4 flex items-center mb-1">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#b7a990] font-sans tabular-nums truncate">
+                      {b.area || 'Dubai'}
                     </span>
                   </div>
+
+                  {/* Standardized 2-Line Title Slot */}
+                  <div className="h-[58px] flex items-start mb-3">
+                    <h3
+                      className="text-2xl font-bold font-sans text-white tracking-tight leading-snug group-hover:text-[#e2e0cc] transition-colors line-clamp-2"
+                      title={b.name}
+                    >
+                      {b.name}
+                    </h3>
+                  </div>
+
+                  {/* 2-Column Key Metrics */}
+                  <div className="grid grid-cols-2 gap-4 py-3 border-t border-white/5">
+                    <div>
+                      <div className="text-2xl sm:text-3xl font-bold font-sans text-white leading-none tabular-nums">
+                        {b.unitsCount.toLocaleString()}
+                      </div>
+                      <div className="text-xs text-slate-300 font-medium mt-1">
+                        Units
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-2xl sm:text-3xl font-bold font-sans text-white leading-none tabular-nums">
+                        {b.ownersCount.toLocaleString()}
+                      </div>
+                      <div className="text-xs text-slate-300 font-medium mt-1">
+                        Owners
+                      </div>
+                    </div>
+                  </div>
                 </div>
-              );
-            })}
+
+                {/* Contacts Available Row */}
+                <div className="pt-3.5 border-t border-white/10 flex items-center justify-between gap-2 text-[13px] mt-auto">
+                  <span className="text-slate-200 font-medium whitespace-nowrap">Contacts available</span>
+                  <span className="font-bold text-white font-sans tabular-nums flex items-center gap-1.5 whitespace-nowrap shrink-0">
+                    <span>{b.contactsCount.toLocaleString()} / {b.ownersCount.toLocaleString()}</span>
+                    <span className="text-emerald-400 text-xs font-semibold">({b.contactCoverage}%)</span>
+                  </span>
+                </div>
+              </div>
+            ))}
           </div>
         )}
 
